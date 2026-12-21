@@ -3159,7 +3159,7 @@ class App implements Ctx {
       // all: what is empty there is its ground and the black between products (1920 program, z 29: a rest 70% black and
       // 30% bare Atlas Data Pipeline ground counted as covered). At the portfolio the products are the cards, counted whole
       // (390: a drag rested 70% black, its cards counted as none). The cards list holds the epics and items among them.
-      // A rest held over its place (deskRest's scroll) brings in only that place's cards: 1440, Harbor dragged 283 px and
+      // A rest held over its place (deskRest) brings in only that place's cards: 1440, Harbor dragged 283 px and
       // held back over itself was eased on into Ledgerly's This week, whose cards cover more of the map than Harbor's timeline.
       const kept = this.held ? this.pannedHere().at(-1)! : 0
       const phone = matchMedia(PHONE).matches, portfolio = this.where().length <= 1, area = areas.reduce((b, a) => (a[2] * a[3] > b[2] * b[3] ? a : b)), faces: Rect[] = [], cards: Rect[] = []
@@ -3220,7 +3220,7 @@ class App implements Ctx {
   private landmarked = false
   /** This drag's rest has eased once to bring a card whole into a bare map (landmark): never twice. */
   private carded = false
-  /** This drag's scroll has eased once to be held over its place (deskRest): never twice, so the rest's other eases are not undone. */
+  /** This drag's scroll is held over its place (deskRest), eased there or let go there: looked at once, so the rest's other eases are not undone. */
   private held = false
 
   /** How long a swipe's ease onto its page takes, in ms; how long a finger may stand still before it lifts and still flick. */
@@ -3335,7 +3335,11 @@ class App implements Ctx {
       const f = this.linkFrame(here, -1)
       if (this.held || f.node !== here) return null
       const held = holdScroll([c.x, c.y, c.z], f.view(), this.rectOf(here), this.stage())
-      return Math.hypot(held[0] - c.x, held[1] - c.y) * c.z < 0.5 ? null : { view: held, place: here, scroll: true }
+      if (Math.hypot(held[0] - c.x, held[1] - c.y) * c.z >= 0.5) return { view: held, place: here, scroll: true }
+      // Over its place as it was let go: held there too, so a bare rest brings in this place's own cards only (1440: Harbor
+      // dragged 100 px, whole on the map, was eased on to Trailhead, two products along, and landed in its Q1).
+      this.held = true
+      return null
     }
     let place = here
     if (t.nodes[here].kind === 'product' && this.linkFrame(here, -1).view()[2] < c.z / 1.02) {

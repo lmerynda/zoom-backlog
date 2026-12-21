@@ -25,6 +25,19 @@ export default async function (t) {
     } finally { delete t.SIZES[`w${width}`] }
   }
 
+  // A drag that leaves Harbor whole on the map stays there, at its zoom: its few cards are never traded for a neighbour's.
+  // (The first 4 px of a press are no drag yet.)
+  for (const dx of [40, 100, 283, -100]) {
+    const p = await t.open('d1440', '?in=p:harbor')
+    const at = () => p.evaluate(() => ({ here: window.__zb.here().at(-1), z: window.__zb.zoom(), x: window.__zb.cardRect('p:harbor')[0] }))
+    const was = await at(), box = await p.locator('#canvas').boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx / 2, y, { steps: 5 }); await p.mouse.move(x + dx, y, { steps: 5 })
+    await p.waitForTimeout(120); await p.mouse.up(); await t.settle(p)
+    const now = await at()
+    check(`desk 1440: Harbor dragged ${dx} px rests where it was let go, still the place, at its zoom`, now.here === 'p:harbor' && Math.abs(now.z / was.z - 1) < 0.001 && Math.abs(now.x - was.x - dx) < 5, JSON.stringify({ was, now }))
+    await p.context().close()
+  }
+
   // Details opened beside the map narrows it: the product stays open, and the card clicked stays drawn and selected.
   {
     const p = await t.open('d1440', '?in=p:harbor')
