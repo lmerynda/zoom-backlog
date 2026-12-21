@@ -221,6 +221,19 @@ class LookUpTest(unittest.TestCase):
                 self.assertNotIn("DEMO_1", self.ask(*words, refused=True))
         self.assertNotIn("DEMO_1", self.ask("--find", "DEMO_1"))
 
+    def test_an_error_is_masked_and_the_backlog_is_printed_word_for_word(self) -> None:
+        name = "Deploy --key DEMO_KEY_9 with TOKEN_2=DEMO6"
+        product = self.product(name, "Ship api_key=DEMO_7.")
+        self.assertIn(f"# {name} (product id {product})\nShip api_key=DEMO_7.", self.ask(product))
+        masked = "Deploy --key ••• with TOKEN_2=•••"
+        self.assertIn(f"{masked} ({product})", self.ask("nothing of that name", refused=True))
+        self.assertIn(f"{masked} has no such item.", self.ask(product, "--items", "it-none", refused=True))
+        with http_server(b'{"password=DEMO_8": 1}') as stranger:
+            self.save("config.json", {"backlog_url": stranger})
+            said = self.ask("anything", refused=True)
+            self.assertIn("Detail: ", said)
+            self.assertNotIn("DEMO", said)
+
     def test_it_changes_no_file_of_the_app(self) -> None:
         config = self.app / "data" / "config.json"
         for content in (b'{"backlog_url": ""}', b"{bad", b"\xff\xfe"):

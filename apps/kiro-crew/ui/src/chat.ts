@@ -3,6 +3,7 @@ import { useAppApi, useChatLauncher, useHostSessions } from '@kirocrew/app-sdk'
 import { useState } from 'react'
 import { addressOf } from './address'
 import { API, type Failure, failureOf } from './data'
+import { clean } from './mask'
 
 const AGENT = 'zoom-backlog-groomer'
 const PREFIX = 'zoom-backlog-'
@@ -97,12 +98,13 @@ export const groomKey = (product: string) => `groom-${product}`
 
 /**
  * A request is what a person would write, and the address of the thing it is about. The agent gets everything else
- * from that address with the command of its skill (skills/zoom-backlog/scripts/backlog.py).
+ * from that address with the command of its skill (skills/zoom-backlog/scripts/backlog.py). What somebody else called
+ * a thing is masked before it stands in the sentence, and in the chat's name.
  */
 export const groomChat = (server: string, product: { id: string; name: string }): Chat => ({
   key: groomKey(product.id),
-  title: `Groom ${product.name}`,
-  request: `Groom ${product.name}`,
+  title: `Groom ${clean(product.name)}`,
+  request: `Groom ${clean(product.name)}`,
   about: { product: product.id },
   server,
 })
@@ -117,8 +119,8 @@ export const productsChat = (server: string): Chat => ({
 
 export const itemChat = (server: string, product: { id: string; name: string }, item: { id: string; title: string }): Chat => ({
   key: `item-${product.id}.${item.id}`, // two products may have an item of the same id; no id has a dot
-  title: item.title,
-  request: `Where does “${item.title}” in ${product.name} stand, and what holds it up?`,
+  title: clean(item.title),
+  request: `Where does “${clean(item.title)}” in ${clean(product.name)} stand, and what holds it up?`,
   about: { product: product.id, item: item.id },
   server,
 })

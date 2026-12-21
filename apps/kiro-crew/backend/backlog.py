@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 import threading
 import time
 import traceback
@@ -20,6 +21,8 @@ from datetime import datetime, timezone
 from typing import Callable
 from urllib.parse import quote
 
+from mask import clean, mask
+
 POLL_SECONDS = 3
 POLL_TIMEOUT_SECONDS = 5
 CALL_TIMEOUT_SECONDS = 15
@@ -27,14 +30,15 @@ FRESH_SECONDS = 1
 
 
 class ApiError(Exception):
-    """``message`` is for the person: what did not work and what to do. ``detail`` is the raw reason, when there is one."""
+    """``message`` is for the person: what did not work and what to do. ``detail`` is the raw reason, when there is one.
+    Both are masked here, once for the page and the agent's command."""
 
     def __init__(self, status: int, code: str, message: str, detail: str | None = None):
-        super().__init__(message)
+        super().__init__(clean(message))
         self.status = status
         self.code = code
-        self.message = message
-        self.detail = detail
+        self.message = clean(message)
+        self.detail = detail and clean(detail)
 
 
 # ── The server's API ────────────────────────────────────────────────────────
@@ -138,7 +142,7 @@ class Follower:
                 if view.states is not None and view.error is None:
                     self._seen(view.base, view.states)
             except Exception:  # one bad round (a full disk, say) must not end the following
-                traceback.print_exc()
+                print(mask(traceback.format_exc()), file=sys.stderr, flush=True)
             time.sleep(POLL_SECONDS)
 
     def poll(self) -> View:

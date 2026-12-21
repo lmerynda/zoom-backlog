@@ -6,6 +6,8 @@ import os
 import sys
 from pathlib import Path
 
+from mask import clean
+
 
 def set_aside(path: Path, reason: Exception) -> None:
     """Keeps the damaged file under another name, so that the app goes on without it and a person can look at it."""
@@ -14,4 +16,4 @@ def set_aside(path: Path, reason: Exception) -> None:
         os.replace(path, kept)
     except FileNotFoundError:
         return  # another request was quicker
-    print(f"{path.name} could not be read and was set aside as {kept.name}: {type(reason).__name__}: {reason}", file=sys.stderr, flush=True)
+    print(f"{path.name} could not be read and was set aside as {kept.name}: {type(reason).__name__}: {clean(str(reason))}", file=sys.stderr, flush=True)

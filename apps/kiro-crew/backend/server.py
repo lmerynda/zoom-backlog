@@ -36,6 +36,7 @@ from urllib.parse import unquote, urlsplit
 from backlog import ApiError, BacklogServer, Follower, View, all_items
 from crew_bell import Bell
 from grooming import Passes
+from mask import clean
 from settings import note_request, parse_backlog_url, save_url, saved_url
 
 APP_ROOT = Path(__file__).resolve().parent.parent
@@ -245,7 +246,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError) as error:
             self._send(500, {
                 "code": "internal_error", "error": "Zoom Backlog's part in the dashboard stumbled over this. Try again.",
-                "detail": f"{type(error).__name__}: {error}"})
+                "detail": clean(f"{type(error).__name__}: {error}")})
             return
         self._send(200, payload)
 

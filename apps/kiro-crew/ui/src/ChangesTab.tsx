@@ -3,6 +3,7 @@ import { fmtDateTime, fmtRelative, useAppApi } from '@kirocrew/app-sdk'
 import { Badge, Btn, Card, EmptyState } from '@kirocrew/app-sdk/ui'
 import { History, Redo2, Undo2 } from 'lucide-react'
 import { API, type Change, type Pass, type ProductState, inForce, passes, steps, takingBack, tally, undoable, useBacklog, useSend } from './data'
+import { clean } from './mask'
 import { Failed, Muted, Open } from './parts'
 import { useKept, usePlace } from './place'
 
@@ -114,7 +115,7 @@ function ChangeRow({ change, state }: { change: Change; state: ProductState }) {
           title={act === 'Undo' ? 'It was not undone' : 'It was not redone'}
           failure={error}
           retry={() => void undo()}
-          ask={`“${change.reason}” in ${state.product.name} could not be ${act === 'Undo' ? 'undone' : 'redone'}. Find out why.`}
+          ask={`“${clean(change.reason)}” in ${clean(state.product.name)} could not be ${act === 'Undo' ? 'undone' : 'redone'}. Find out why.`}
           onDismiss={clear}
         />
       )}

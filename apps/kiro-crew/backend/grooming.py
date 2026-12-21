@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlencode
 
+from mask import clean
 from stored import set_aside
 
 CHANNEL = "groomed"
@@ -78,8 +79,8 @@ class Passes:
             told.remove(run)
             return
         url = "/apps/zoom-backlog?" + urlencode({"product": product["id"], "tab": "changes", "pass": run})
-        body = f"This week: {week['goal']}" if week else "No goal for this week yet."
-        if not self._ring(CHANNEL, f"{product['name']} is groomed: {tally(standing)}", body, url=url, group=f"groomed-{product['id']}"):
+        body = f"This week: {clean(week['goal'])}" if week else "No goal for this week yet."
+        if not self._ring(CHANNEL, f"{clean(product['name'])} is groomed: {tally(standing)}", body, url=url, group=f"groomed-{product['id']}"):
             told.remove(run)
             self._unsaved = True
             self._retry_at[product["id"], run] = self._clock() + RETRY_SECONDS
@@ -92,7 +93,7 @@ class Passes:
             staged.write_text(json.dumps(self._told, indent=2) + "\n", encoding="utf-8")
             os.replace(staged, self._path)
         except OSError as error:
-            print(f"told.json was not written, the bell waits for it: {error}", file=sys.stderr, flush=True)
+            print(f"told.json was not written, the bell waits for it: {clean(str(error))}", file=sys.stderr, flush=True)
             return False
         self._unsaved = False
         return True

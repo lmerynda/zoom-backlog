@@ -3,6 +3,8 @@
 import { act } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import manifest from '../../app.json'
+import masked from '../../tests/masked.json'
+import { groomChat, itemChat } from '../src/chat'
 import { atlas, begin, change, item, world } from './backlog'
 import { beginPage, button, endPage, choose, field, fill, goBack, goForward, leave, pass, place, press, show, status, text } from './page'
 import { chats, said, server } from './sdk'
@@ -951,7 +953,7 @@ test.each([
   await at(`/apps/zoom-backlog${address}`)
   expect(text()).toContain(missing)
   expect(text()).toContain(shown)
-  expect([...document.querySelectorAll('details')].every((one) => !one.open && one.textContent!.includes('DEMO_3'))).toBe(true)
+  expect([...document.querySelectorAll('details')].every((one) => !one.open && one.textContent!.includes('password=•••'))).toBe(true)
   server.answer = answer
   await press('Retry')
   expect(text()).not.toContain(missing)
@@ -964,4 +966,35 @@ test('a dialog that cannot list the products says so', async () => {
   await at('/apps/zoom-backlog?view=items')
   await press('Add material')
   expect(text()).toContain('The products could not be read')
+})
+
+// ── What leaves the app, masked ─────────────────────────────────────────────
+
+const CASES = Object.entries(masked)
+test('a chat and its request have the names of things masked by the list every app shares', () => {
+  for (const [name, clean] of CASES) {
+    const product = { id: 'p', name }
+    expect(groomChat('s', product)).toMatchObject({ title: `Groom ${clean}`, request: `Groom ${clean}` })
+    expect(itemChat('s', product, { id: 'i', title: name })).toMatchObject({ title: clean, request: `Where does “${clean}” in ${clean} stand, and what holds it up?` })
+  }
+})
+
+test('a failure is masked where it is shown and in what the agent is asked; the page’s own names are not', async () => {
+  const [name, clean] = ['API_TOKEN=DUMMY make, then go', 'API_TOKEN=••• make, then go']
+  world.state = { ...atlas, product: { ...atlas.product, name }, changes: [change(1, { reason: name })] }
+  await at('/apps/zoom-backlog?product=atlas&tab=changes')
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    if (method === 'post') throw Object.assign(new Error('502'), { status: 502, body: JSON.stringify({ code: 'x', error: `It said ${name}`, detail: name }) })
+    return answer(method, path, body)
+  }
+  await press(`Undo: ${name}`)
+  const notice = document.querySelector('[role=alert]')!.textContent
+  expect(notice).toContain(`It said ${clean}`)
+  expect(details()).toBe(clean)
+  expect(notice).not.toContain('DUMMY')
+  await press('Ask the agent to fix it')
+  expect(chats.handed[0]).toContain(`“${clean}” in ${clean} could not be undone.`)
+  expect(document.querySelector('header')!.textContent).toContain(name)
+  expect(document.title).toContain(name)
 })

@@ -4,6 +4,7 @@ import { Badge, Btn, EmptyState, ErrorNotice, SearchInput, Select, Skeleton } fr
 import { SearchX } from 'lucide-react'
 import { type Place, addressOf, thingAt } from './address'
 import { type Failure, type Horizon, type ItemHead, type ItemStatus, type Read, type Status, horizonLabel, horizonOrder, matches, useBacklog } from './data'
+import { clean } from './mask'
 import { useOpener, usePlace } from './place'
 import type { AgentChat } from './chat'
 
@@ -46,8 +47,8 @@ export function StatusBadge({ status }: { status: ItemStatus }) {
 }
 
 /**
- * A failure as the person reads it: what did not work, and what to do. The raw reason waits under "Details".
- * `ask` is the request for the agent, about the place on screen. It opens a chat in place of this page, so a notice
+ * A failure as the person reads it: what did not work, and what to do. The raw reason waits under "Details". Both are
+ * masked, whoever worded them. `ask` is the request for the agent, about the place on screen. It opens a chat in place of this page, so a notice
  * beside something typed that only the page holds has none.
  */
 export function Failed({ title, failure, retry, settings = false, ask, actions, impact = 'blocking', onDismiss, className = 'mb-4' }: {
@@ -69,7 +70,7 @@ export function Failed({ title, failure, retry, settings = false, ask, actions, 
       className={className}
       impact={impact}
       title={title}
-      message={failure.text}
+      message={clean(failure.text)}
       askAgent={ask !== undefined}
       askAgentPrompt={ask && `${ask}\n\n${window.location.origin}${addressOf(name, thingAt(params))}`}
       onDismiss={onDismiss}
@@ -93,7 +94,7 @@ export function Label({ htmlFor, children }: { htmlFor?: string; children: React
 export const Raw = ({ children }: { children: string }) => (
   <details className="mt-1 text-[12px]">
     <summary className="w-fit py-1 leading-4 cursor-pointer text-muted focus-ring rounded">Details</summary>
-    <div className="text-text [overflow-wrap:anywhere]">{children}</div>
+    <div className="text-text [overflow-wrap:anywhere]">{clean(children)}</div>
   </details>
 )
 

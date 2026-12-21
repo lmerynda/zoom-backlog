@@ -12,7 +12,8 @@ const PRIVATE: [string, RegExp][] = [
   ['a Windows path', /(?<![A-Za-z])[A-Za-z]:(?:\\|\/(?!\/))/],
   ['a home folder', /\/(?:home|Users)\/[A-Za-z]/],
   ['a tailnet hostname', /\.ts\.net\b/i],
-  ['an email address', /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/i],
+  // Not who signs in to an address: https://user:pw@example.com.
+  ['an email address', /(?<!:\/\/[^\s/@]*)[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/i],
 ]
 
 /** The private details in a text, as "line: what". */
@@ -33,6 +34,7 @@ describe('private details', () => {
 
   it('are not seen in ordinary source: URLs, scoped packages, ports, times', () => {
     expect(privateDetails('https://example.org/a http://127.0.0.1:5190 @types/node 18:47 a:b ∞ Zürich')).toEqual([])
+    expect(privateDetails('https://user:pw@example.com/a')).toEqual([])
     expect(privateDetails('')).toEqual([])
   })
 

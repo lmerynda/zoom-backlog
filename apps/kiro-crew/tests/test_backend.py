@@ -326,7 +326,7 @@ class BackendTest(unittest.TestCase):
 
     def test_settings_refuse_anything_but_a_bare_http_origin(self) -> None:
         for bad in ["", "   ", None, 5190, "127.0.0.1:5190", "ftp://127.0.0.1:5190", "http://", "http://127.0.0.1:5190/api",
-                    "http://127.0.0.1:5190/?x=1", "http://user:pw@127.0.0.1:5190", "http://127.0.0.1:99999"]:
+                    "http://127.0.0.1:5190/?x=1", "http://user:pw@127.0.0.1:5190", "http://127.0.0.1:99999", "http://token=DEMO_R2"]:
             with self.subTest(repr(bad)):
                 status, reply = self.backend.signed("PUT", "/api/config", {"backlog_url": bad})
                 self.assertEqual((status, reply["code"]), (422, "invalid_url"), reply)

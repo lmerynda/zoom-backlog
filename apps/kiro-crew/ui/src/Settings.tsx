@@ -4,6 +4,7 @@ import { Badge, Btn, SettingsCard, SettingsInput, SettingsSection } from '@kiroc
 import { Check } from 'lucide-react'
 import { useState } from 'react'
 import { API, type Status, plural, useBacklog, useSend } from './data'
+import { clean } from './mask'
 import { Failed, Muted, Raw } from './parts'
 import { usePlace } from './place'
 
@@ -40,7 +41,7 @@ export function Settings() {
           <Btn primary busy={busy} disabled={!address.trim() || address === saved} onClick={() => void save()}><Check size={14} /> Save</Btn>
           {lost && <Badge variant="err">The dashboard is not answering</Badge>}
           {!lost && status?.online && <><Badge variant="ok">Connected</Badge><Muted>{plural(status.products, 'product')}</Muted></>}
-          {!lost && status?.error && <><Badge variant="err">Not answering</Badge><Muted>{status.error}</Muted></>}
+          {!lost && status?.error && <><Badge variant="err">Not answering</Badge><Muted>{clean(status.error)}</Muted></>}
           {!lost && status?.detail && <div className="basis-full"><Raw>{status.detail}</Raw></div>}
         </div>
         {error && <div className="px-4 pb-3"><Failed className="" title="The address was not saved" failure={error} /></div>}

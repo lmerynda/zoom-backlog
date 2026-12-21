@@ -7,6 +7,7 @@ import { usePlaceTitle } from './address'
 import { itemChat, useAgentChat } from './chat'
 import { type Evidence, type Item, type ItemHead, type ProductState, type Source, type SourceMeta, byRank, horizonLabel, inForce, plural, steps, useBacklog, useRead } from './data'
 import { blockers, heldUp, useIndex, useProductNames } from './ItemIndex'
+import { clean } from './mask'
 import { ChatFailed, Failed, Muted, NotRead, Open, StatusBadge, day } from './parts'
 import { useDialogWays, usePlace } from './place'
 
@@ -190,7 +191,7 @@ function SourceText({ source, state }: { source: SourceMeta; state: ProductState
           title="The text could not be read"
           failure={status?.online ? read.error : { text: 'It shows here once the server answers again.', detail: null }}
           retry={retry}
-          ask={`The text of “${source.title}” could not be read in Zoom Backlog. Find out why.`}
+          ask={`The text of “${clean(source.title)}” could not be read in Zoom Backlog. Find out why.`}
         />
       )}
       {!read.data && !read.error && (

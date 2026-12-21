@@ -31,6 +31,7 @@ APP = SKILL.parents[1]
 sys.path.insert(0, str(APP / "backend"))
 
 from backlog import STRANGER, ApiError, BacklogServer  # noqa: E402
+from mask import clean  # noqa: E402
 from settings import Damaged, parse_backlog_url, read_url, requests  # noqa: E402
 
 PAGE = "/apps/zoom-backlog"
@@ -70,7 +71,7 @@ def main() -> int:
         print(f"The Zoom Backlog server did not give an answer. {error.message}{f'{chr(10)}Detail: {error.detail}' if error.detail else ''}\nTell the person this, and stop.")
         return 1
     except (KeyError, TypeError) as error:
-        print(f"{STRANGER}\nDetail: {type(error).__name__}: {error}\nTell the person this, and stop.")
+        print(f"{STRANGER}\nDetail: {type(error).__name__}: {clean(str(error))}\nTell the person this, and stop.")
         return 1
     except Exception as error:  # an agent can do nothing with a traceback, and it may hold what was asked
         print(f"The command could not finish ({type(error).__name__}). Tell the person this, and stop.")
@@ -160,7 +161,7 @@ def pick(summaries: list[dict], wanted: str) -> str:
         found = [one for one in products if fits(one)]
         if len(found) == 1:
             return found[0]["id"]
-    names = ", ".join(f"{one['name']} ({one['id']})" for one in (found or products)) or "none"
+    names = ", ".join(f"{clean(one['name'])} ({one['id']})" for one in (found or products)) or "none"
     raise Stop(f"{'More than one product fits' if found else 'There is no product of that name'}. {'These fit' if found else 'The products'}: {names}. Ask the person which one is meant.")
 
 
@@ -291,7 +292,7 @@ def numbered(source: dict, start: int, room: int, product: str) -> str:
     """The lines from ``start`` on that fit in ``room``, then the command for the rest."""
     lines = source["lines"]
     if not 1 <= start <= len(lines):
-        raise Stop(f"{source['title']} has the lines 1 to {len(lines)}.")
+        raise Stop(f"{clean(source['title'])} has the lines 1 to {len(lines)}.")
     out = [f"## {source['title']} ({source['id']}, {source['kind']} of {source['occurredOn']}, {len(lines)} lines)"]
     for number, line in enumerate(lines[start - 1:], start):
         if room - len(line) < 0 and number > start:
@@ -308,7 +309,7 @@ def whole(state: dict, wanted: str) -> dict:
     for item in state["items"]:
         if item["id"] == wanted:
             return item
-    raise Stop(f"{state['product']['name']} has no such item. Tell the person, and stop.")
+    raise Stop(f"{clean(state['product']['name'])} has no such item. Tell the person, and stop.")
 
 
 def item_page(server: BacklogServer, state: dict, wanted: str, origin: str) -> str:
