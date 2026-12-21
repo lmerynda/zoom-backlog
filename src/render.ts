@@ -822,7 +822,8 @@ export class Renderer {
     // Its name shrinks to the room beside the tally, to three fifths at most, rather than go: a narrow product at its
     // landing (history at 1440, 416 px wide) drew a 189 px band round a 13 px pinned label.
     // Its tally stays under it at every size: 1920 Ledgerly beside Harbor drew "0 of 5 done" at 39 px by its 25 px name.
-    const most = Math.min(LEAD.name * u, TYPE.place / o.k)
+    // Beside the place it is named no larger than the place (neighbourCap): 1920 Ledgerly stood at 30 px by Harbor's 27.
+    const most = Math.min(LEAD.name * u, Math.min(TYPE.place, this.neighbourCap(i)) / o.k)
     const tallyBy = (name: number) => Math.max(LEAD_FLOOR_PX / o.k, Math.min(LEAD.tally * u, name / NAME_OVER))
     const roomBy = (name: number) => LW - 18 - (this.width(tallyNote, false) * tallyBy(name)) / FONT_PX - 24 * u
     let name = most

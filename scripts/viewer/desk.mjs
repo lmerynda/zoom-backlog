@@ -38,7 +38,8 @@ export default async function (t) {
     await p.context().close()
   }
 
-  // A neighbour's band names it larger than its count (1920 Ledgerly: "0 of 5 done" at 39 px by a 25 px name).
+  // A neighbour's band names it larger than its count (1920 Ledgerly: "0 of 5 done" at 39 px by a 25 px name), and no larger
+  // than the place is named.
   for (const [width, height] of [[1440, 900], [1920, 1080]]) {
     for (const at of ['p:harbor', 'p:trailhead']) {
       const p = await t.open('d1440', `?in=${at}`)
@@ -48,6 +49,7 @@ export default async function (t) {
         return [...names].filter(([id]) => counts.has(id)).map(([id, name]) => ({ id, name, count: counts.get(id) }))
       })
       check(`desk ${width} ${at}: Ledgerly beside it and the product itself are named larger than their counts`, pairs.length === 2 && pairs.every(x => x.name >= x.count * 1.14), JSON.stringify(pairs))
+      check(`desk ${width} ${at}: Ledgerly beside it is named no larger than the place`, pairs.every(x => x.name <= pairs.find(y => y.id === at).name + 0.1), JSON.stringify(pairs))
       await p.context().close()
     }
   }
