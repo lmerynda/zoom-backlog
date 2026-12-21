@@ -687,6 +687,40 @@ test.each(['?product=atlas', ''])('a draft begun on %s waits when the page follo
   expect(world.sent).toEqual([['/products/atlas/sources', expect.objectContaining({ server: OTHER, text: 'For server A only' })]])
 })
 
+test('a new product begun for one server is not created on another, unless the person says so', async () => {
+  await at('/apps/zoom-backlog')
+  await press('New product')
+  await fill('Name', 'Draft for A')
+  await fill('What it is for', 'Only for A.')
+  await changeServer(OTHER)
+  expect(dialog()).toContain(`It is meant for http://127.0.0.1:5190. The page now follows ${OTHER}. Your text is kept`)
+  expect([button('Create product').disabled, field('Name').value]).toEqual([true, 'Draft for A'])
+  // Typing on does not take it over, nor does closing the dialog.
+  await fill('What it is for', 'Still only for A.')
+  await press('Close')
+  await press('New product')
+  expect(button('Create product').disabled).toBe(true)
+  await changeServer('http://127.0.0.1:5190')
+  expect(button('Create product').disabled).toBe(false)
+  await changeServer(OTHER)
+  await press(`Use it for ${OTHER}`)
+  await press('Create product')
+  expect(world.sent).toEqual([['/products', { server: OTHER, name: 'Draft for A', vision: 'Still only for A.' }]])
+})
+
+test('a new product with nothing written, or nothing left of it, follows the page', async () => {
+  await at('/apps/zoom-backlog')
+  await press('New product')
+  await fill('Name', 'x')
+  await fill('Name', '')
+  await changeServer(OTHER)
+  expect(dialog()).not.toContain('another server')
+  await fill('Name', 'B')
+  await fill('What it is for', 'For B.')
+  await press('Create product')
+  expect(world.sent).toEqual([['/products', { server: OTHER, name: 'B', vision: 'For B.' }]])
+})
+
 test('a draft without a word in it follows the page', async () => {
   await at('/apps/zoom-backlog?product=atlas')
   await press('Add material')
