@@ -266,7 +266,7 @@ class LookUpTest(unittest.TestCase):
     def test_only_a_machine_and_a_port_stand_where_the_dashboards_address_does(self) -> None:
         rest = f"/apps/zoom-backlog?{self.of}&product={self.board}"
         for origin in (
-            "token=DEMO_1", "me:DEMO_1@127.0.0.1:5476", "DEMO_1@crew.example", "ghp_DEMO_1DEMO_1DEMO_1DEMO_1DEMO_1DEMO_1", "x.example;DEMO_1", "DEMO_1,x.example", "DEMO_1%20x", "x.example:", "x.example:+80",
+            "token=DEMO_1", "me:DEMO_1@127.0.0.1:5476", "DEMO_1@crew", "ghp_DEMO_1DEMO_1DEMO_1DEMO_1DEMO_1DEMO_1", "x.example;DEMO_1", "DEMO_1,x.example", "DEMO_1%20x", "x.example:", "x.example:+80",
             "x.example:65536", "x.example:٣", ".", "-DEMO_1", "x..DEMO_1", "[DEMO_1]", "[::1%25DEMO_1]", "[::1]DEMO_1", "x" * 64, "DEMO_1ł", "",
         ):
             for more in ([], ["--source", self.source], ["--find", "feed"]):
