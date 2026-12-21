@@ -2,13 +2,14 @@
 // zoom from the portfolio into a product, horizon, epic and item; read an evidence quote; undo a change;
 // add pasted material; edit an item; search and Back. Screenshots (deviceScaleFactor 2) go outside the repo.
 // Run: node scripts/viewer-test.mjs   (starts its own fake server on 5192 and Vite on 5193, or VIEWER_TEST_PORTS, so a dev setup on 5190/5191 can stay up)
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { holdChromeLock } from './chrome-lock.mjs'
+import { limitCalls, stop, within } from './viewer/limits.mjs'
 import { details, inDetails } from './viewer/panes.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -29,8 +30,11 @@ const start = (args, ready, env = {}) => new Promise((resolve, reject) => {
   setTimeout(() => reject(new Error(`${args[0]} did not start: ${out}`)), 30000)
 })
 
-let failures = 0
-const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++ }
+// No step waits for ever: a call without an answer fails after CALL_MS and a part after PART_MS, each with the name of the step.
+const CALL_MS = 90000, PART_MS = 20 * 60000
+let failures = 0, step = 'the start'
+const fetch = (url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(CALL_MS) })
+const check = (name, ok, detail = '') => { step = name; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++ }
 /** A foot's tally as read on its line: after the card's blocked count it opens with that count's separator. */
 const tallyOf = (words, t) => (words.some(b => b.id === t.id && b.role === 'block') ? t.text.replace(/^·\s+/, '') : t.text)
 /**
@@ -44,24 +48,27 @@ const only = process.env.LEGACY_ONLY ? new RegExp(process.env.LEGACY_ONLY, 'i') 
 let walked = false
 const section = async (name, run) => {
   if (only && !only.test(name)) return
-  console.log(`== ${name}`)
-  try { if (walked) await anew(); await run() } catch (e) { check(`section crashed: ${String(e.message ?? e).split(String.fromCharCode(10))[0]}`, false, (e.stack ?? '').split(String.fromCharCode(10)).find(l => l.includes('viewer-test.mjs'))?.trim() ?? '') }
+  console.log(`== ${name}`); step = name
+  try { if (walked) await anew(); await within(PART_MS, () => `"${name}", after "${step}",`, run()) } catch (e) { check(`section crashed: ${String(e.message ?? e).split(String.fromCharCode(10))[0]}`, false, (e.stack ?? '').split(String.fromCharCode(10)).find(l => l.includes('viewer-test.mjs'))?.trim() ?? '') }
 }
 
 await holdChromeLock()
 let browser, backlog
 const seeded = async () => { backlog = await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server') }
+/** The samples as they ship again, on a fresh server at the same port. */
+const reseed = async () => { await stop(backlog); await seeded() }
+const program = () => execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` }, timeout: CALL_MS })
 const launch = async () => {
-  browser = await chromium.launch()
+  browser = limitCalls(await chromium.launch(), CALL_MS, () => step)
   // Every page here tests the map: a phone opens on it, as a returning visitor's who left it there does (ui/front.ts; a
   // first visit's Plan is scripts/viewer/compose.mjs's to check).
   const newContext = browser.newContext.bind(browser)
   browser.newContext = async o => { const c = await newContext(o); await c.addInitScript(() => { try { if (!localStorage.getItem('zb.pane')) localStorage.setItem('zb.pane', 'map') } catch { /* none */ } }); return c }
 }
 const anew = async () => {
-  await browser.close()
-  const gone = new Promise(resolve => backlog.once('exit', resolve)); backlog.kill(); await gone
-  await seeded(); await launch()
+  // A browser that no longer answers is left to the suite's end, which ends every browser it started.
+  await browser.close().catch(e => check('the browser of the part before closes', false, e.message))
+  await reseed(); await launch()
 }
 try {
   await seeded()
@@ -2401,8 +2408,7 @@ const saysShare = (id, foot) => {
     }
     // The twelve-team program, seeded into this server beside the samples: fifteen products.
     {
-      const { execFileSync } = await import('node:child_process')
-      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     }
     {
       const p = await open4({ width: 1440, height: 900 }, '')
@@ -2519,7 +2525,7 @@ const saysShare = (id, foot) => {
 
     // K1: wheeling in on a card, the place only ever goes deeper (no flip out to the portfolio and back); a drag holds it.
     // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     for (const [vp, target] of [[{ width: 1440, height: 900 }, 'i:harbor:sync-queue'], [{ width: 1920, height: 1080 }, 'i:harbor:sync-queue'], [{ width: 1440, height: 900 }, 'atlas-payments']]) {
       const p = await open5(vp)
       let t = target
@@ -2995,8 +3001,7 @@ const saysShare = (id, foot) => {
     // P6 nits. The first-visit line on a phone's portfolio sits clear of the cards under it, the twelve-team
     // program included; Help's Enter row says it opens an item's first quote; an epic's part names its home first.
     {
-      const { execFileSync } = await import('node:child_process')
-      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
       const p = await open7({ width: 390, height: 844 }, '', { touch: true, dpr: 2, welcomed: false })
       const w = await p.evaluate(() => {
         const el = document.getElementById('welcome'), s = document.getElementById('stage').getBoundingClientRect(), r = el.getBoundingClientRect(), cs = getComputedStyle(el)
@@ -3044,7 +3049,7 @@ const saysShare = (id, foot) => {
   // follows the zoom's anchor, landings, undo, Fit's name, links and keys. (The program is seeded above: fifteen products.)
   await section("Round six camera", async () => {
     // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const open6 = async (viewport, q = '', { touch = false, dpr = 1, welcomed = true } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
       if (welcomed) await ctx.addInitScript(() => { try { localStorage.setItem('zb.taught', '["welcome","go-in","step-out","read-quote"]') } catch { /* none */ } })
@@ -3540,11 +3545,8 @@ const saysShare = (id, foot) => {
     const one = t => t.text.replace(/\n/g, ' / ')
     // These checks read the samples as they ship, with the program beside them: a fresh fake server on the same port, after
     // every block that changes the backlog has run.
-    const server = children.find(c => c.spawnargs.includes('scripts/fake-server.mjs'))
-    await new Promise(resolve => { server.removeAllListeners('exit'); server.once('exit', resolve); server.kill() })
-    await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
-    const { execFileSync } = await import('node:child_process')
-    execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    await reseed()
+    program()
 
     // C1: a card is one stack, the map's edge or an overlay cutting it or not: its name first; its foot (and bar) only under
     // the name's last line, never larger than the name; a bar never without its name; a name never one word per line.
@@ -3864,11 +3866,7 @@ const saysShare = (id, foot) => {
     // First the samples alone, on a fresh fake server: a face cut by the map's edge (Later wheeled into from the portfolio and
     // dragged 200 px) keeps its name over its body. Then the program is seeded beside them again for the rest.
     {
-      // The live one: round six canvas already put a second one in place of the first.
-      const server = children.findLast(c => c.spawnargs.includes('scripts/fake-server.mjs') && c.exitCode === null && !c.killed)
-      await new Promise(resolve => { server.removeAllListeners('exit'); server.once('exit', resolve); server.kill() })
-      children.splice(children.indexOf(server), 1)
-      await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
+      await reseed()
       const p = await open7({ width: 1440, height: 900 })
       const b = await p.locator('#canvas').boundingBox(), at = async id => { const r = await p.evaluate(i => window.__zb.cardRect(i), id); await p.mouse.move(b.x + r[0] + r[2] / 2, b.y + r[1] + r[3] / 2) }
       await at('p:harbor'); for (let k = 0; k < 6; k++) { await p.mouse.wheel(0, -200); await p.waitForTimeout(60) }
@@ -3878,8 +3876,7 @@ const saysShare = (id, foot) => {
       await p.mouse.move(b.x + 500, b.y + 500); await p.mouse.down(); await p.mouse.move(b.x + 300, b.y + 450, { steps: 10 }); await p.mouse.up(); await rest7(p)
       await faces7(p, '1440 Later wheeled into and dragged')
       await p.context().close()
-      const { execFileSync } = await import('node:child_process')
-      execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      program()
     }
 
     // C1: on epic landings the cut neighbour below never outshines the epic (1920: 45.4 px over a 40 px band and 25.9 px
@@ -4150,7 +4147,7 @@ const saysShare = (id, foot) => {
     }
     const sizes8 = [[{ width: 390, height: 844 }, { touch: true }, 'phone 390'], [{ width: 320, height: 568 }, { touch: true }, 'phone 320'], [{ width: 720, height: 450 }, { dpr: 2 }, '200%']]
     // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
 
     // S1 (L1, K1): a product link, its address reloaded, a search pick, its crumb and Fit product all land on the product
     // open and read by width (fitted, or on its leading window), top first, This week and This month readable, nothing of another product above or beside.
@@ -4443,7 +4440,7 @@ const saysShare = (id, foot) => {
   // counts, phone epics. (Reads the samples and the program as round seven canvas left them.)
   await section("Round eight canvas", async () => {
     // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest8 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open8 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -4752,8 +4749,7 @@ const saysShare = (id, foot) => {
   // the layout; a zoom gesture rests on the nearest landing; every landing inside a product is in its read-by-width layout,
   // fitted by width, top first, never smaller than the one above it; edits rest framed; a keyboard selection survives reload.
   await section("Round nine camera", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -4977,7 +4973,7 @@ const saysShare = (id, foot) => {
   // goes into a product by how large its card has grown.
   await section("Round ten camera", async () => {
     // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async ([viewport, opt], q = '') => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: opt.dpr ?? 1, hasTouch: !!opt.touch, isMobile: !!opt.touch })
@@ -5204,8 +5200,7 @@ const saysShare = (id, foot) => {
   // "of N", goals inside their bands, windows, chips sized to the place, quote footers, phone epics.
   // (Reads the samples and the program as round eight canvas left them.)
   await section("Round nine canvas", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest9 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open9 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -5424,13 +5419,9 @@ const saysShare = (id, foot) => {
 
     // P1: on a narrow map (a phone, or a map under 800 px wide at 200%) Fit leaves the map for the page's chrome (the sheet's
     // grip row beside Details, the toolbar), so the portfolio fits whole with every product's count; a wide map keeps it.
-    const server = children.findLast(c => c.spawnargs.includes('scripts/fake-server.mjs') && c.exitCode === null && !c.killed)
-    await new Promise(resolve => { server.removeAllListeners('exit'); server.once('exit', resolve); server.kill() })
-    children.splice(children.indexOf(server), 1)
-    await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server')
-    const { execFileSync } = await import('node:child_process')
+    await reseed()
     for (const set of ['samples', 'program']) {
-      if (set === 'program') execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      if (set === 'program') program()
       for (const [vp, opt, name] of sizes9) {
         const p = await open9(vp, '', opt)
         const f = await fit9(p)
@@ -5534,7 +5525,7 @@ const saysShare = (id, foot) => {
   // 12-team program from round nine page.)
   await section("Round ten links", async () => {
     // The program's products, seeded here too, so this part also runs alone (LEGACY_ONLY).
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) (await import('node:child_process')).execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest10 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -5694,8 +5685,7 @@ const saysShare = (id, foot) => {
   // leader and a tap on it opens the link in Details; a chip naming an item says how they are tied, "continues" names the
   // epic's horizon; a groomer's change is said on a phone; Details says a quarter once and its links are 24 px targets.
   await section("Round eleven links", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest11 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(350) } await p.waitForFunction(() => window.__zb.settled()) }
     const open11 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -5855,8 +5845,7 @@ const saysShare = (id, foot) => {
   // or that card says "+1 link" itself with no line; desktop chips keep 8 px off the ring; a stub's first tap shows the
   // link in Details on the card that really leaves it, its heading in view, and the second goes on.
   await section("Round twelve links", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest12 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
     const ctx12 = async (viewport, { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -5977,8 +5966,7 @@ const saysShare = (id, foot) => {
   // continuations sized to their content with their bar and count at the foot, a phone's epic landing reading its items
   // as its column landing does, counts that never read like progress, no blank card at a map's edge.
   await section("Round ten faces", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest10 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open10 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -6136,8 +6124,7 @@ const saysShare = (id, foot) => {
   // desktops, one name size per product, a named part on every visible card, a wide program's columns in rows on a small
   // desktop, a continuation that drops "here" first, and a desktop column's neighbours dimmed.
   await section("Round eleven faces", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest11 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(400); await p.waitForFunction(() => window.__zb.settled()) }
     const open11 = async (viewport, q = '', { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -6276,8 +6263,7 @@ const saysShare = (id, foot) => {
   // repaints at once; a lone notch steps at once; the desktop place follows the picture; + goes into the card pointed at;
   // - returns to the frame left; close landings count a pinch as one.
   await section("Round eleven camera", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest11 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(100); await p.waitForFunction(() => window.__zb.settled()) }
     const V11 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open11 = async (size, q = '', extra = {}) => {
@@ -6511,8 +6497,7 @@ const saysShare = (id, foot) => {
   // shows its name, cut at its top, a side or its foot; an item's or epic's foot keeps pace with its name (11 px under 13, 12 under
   // 14); a product's and a column's card keep their 10 px feet, which leave room for new material and a goal.
   await section("Round twelve faces", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes12 = { 'phone 320': [{ width: 320, height: 568 }, { touch: true }], 'phone 390': [{ width: 390, height: 844 }, { touch: true }], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}] }
     const ctx12 = async (viewport, { touch = false, dpr = 1 } = {}) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
@@ -6755,8 +6740,7 @@ const saysShare = (id, foot) => {
   // refund flow"), its second goes there whatever the stub now counts; a narrow map draws no piece of a link that ends on
   // nothing; chips keep 8 px off the painted ring, ticks meet flat edges, desktop chips dock beside their card.
   await section("Round thirteen links", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest13 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
     const sizes13 = { 390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], 320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}] }
     const open13 = async (size, q) => {
@@ -6946,8 +6930,7 @@ const saysShare = (id, foot) => {
       const here = window.__zb.here().at(-1) ?? '', r = here ? window.__zb.cardRect(here) : null
       return { words, cards, here, share: r ? (vw(r) * vh(r)) / (W * H) : 1 }
     })
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
 
     // P1: five strong flicks or drags each way from every kind of landing leave cards and words on the stage (two upward
     // flicks on a phone's portfolio, or two drags from Harbor at 1440, left none), and the place named covers 15% of the
@@ -7138,8 +7121,7 @@ const saysShare = (id, foot) => {
   // ======== Round thirteen faces (council F2-F5): what a closed card says reads on narrow product landings, a place
   // never shows less than its neighbour, pinned labels only where they help, and the glow costs no frames.
   await section("Round thirteen faces", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes13 = { p320: [{ width: 320, height: 568 }, { touch: true }], p390: [{ width: 390, height: 844 }, { touch: true }], z200: [{ width: 720, height: 450 }, { dpr: 2 }], d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}] }
     const open13 = async (size, q = '') => {
       const [viewport, { touch = false, dpr = 1 }] = sizes13[size]
@@ -7292,8 +7274,7 @@ const saysShare = (id, foot) => {
         await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move(x0 + dx, y0 + dy, { steps: 10 }); await p.waitForTimeout(190); await p.mouse.up()
       }
     }
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
 
     // C1: from every kind of landing at every size, five slow drags up and left, then five down and right; and from the
     // queue's landing, drags until the stage's centre sits deep inside This month, 0.9 across and 0.89 down it (1920: the
@@ -7436,8 +7417,7 @@ const saysShare = (id, foot) => {
     const go15 = async (p, q) => { await p.goto(`${BASE}/${q}`); await p.waitForFunction(() => window.__zb?.ready()); await rest15(p) }
     const shot15 = (p, name) => p.screenshot({ path: `${SHOTS}/R15C-${name.replace(/\W+/g, '-')}.png` })
     const look15 = p => p.evaluate(() => ({ here: window.__zb.here().at(-1) ?? '', sel: window.__zb.selected(), z: window.__zb.zoom(), url: decodeURIComponent(location.search) }))
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
 
     // C1: from every kind of landing at 1440, 1920 and 200%, two wheel notches in with the pointer over each of a grid of
     // points on the map and its strips, margins and edges (an ancestor's strip, a product's body, a gap, the margin
@@ -7624,8 +7604,7 @@ const saysShare = (id, foot) => {
   // far as its card's words allow; a lit relation is one sentence, every other relation a sentence too, one row lit at a
   // time, and no field is left cut under the sheet's tabs.
   await section("Round fourteen links", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest14 = async p => { for (let k = 0; k < 2; k++) { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(300) } await p.waitForFunction(() => window.__zb.settled()) }
     const sizes14 = { 1440: [{ width: 1440, height: 900 }, {}], 1920: [{ width: 1920, height: 1080 }, {}], '200%': [{ width: 720, height: 450 }, { dpr: 2 }], 390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], 320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
     const open14 = async (size, q) => {
@@ -7843,8 +7822,7 @@ const saysShare = (id, foot) => {
     // F2: a desktop roadmap's row cards grow into the room its card leaves under its rows, so 1920 Atlas Payments names its
     // cards at 13 px or more (12 over 12, ~110 px empty under its rows) and 1440 no smaller than before (11 over 10.1).
     {
-      const { execFileSync } = await import('node:child_process')
-      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
       const sizesOf = () => {
         const S = document.getElementById('stage').getBoundingClientRect(), words = window.__zbText().filter(t => t.alpha > 0.5)
         const ids = new Set(window.__zbCards().filter(c => c.id.startsWith('i:') && c.box[0] >= 0 && c.box[1] >= 0 && c.box[0] + c.box[2] <= S.width && c.box[1] + c.box[3] <= S.height).map(c => c.id))
@@ -7943,8 +7921,7 @@ const saysShare = (id, foot) => {
     const focus14 = p => p.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(); return { tag: a.tagName, id: a.id, act: a.dataset.act ?? a.className, row: a.closest('li[data-seq]')?.dataset.chain ?? null, seen: r.top >= 0 && r.bottom <= innerHeight && r.width > 0 && r.height > 0, text: a.textContent.trim().slice(0, 60) } })
     const upd14 = (id, before, after) => ({ op: 'item.update', id, before, after })
     const EXPORT14 = 'Move Export into the note menu'
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
 
     // N1: a groomer's change to Harbor seen while you are in another product names Harbor, and Show goes to Harbor first,
     // then to the very change: the card where it now is, the goal's plan, or a dropped card's row in Harbor's Changes with
@@ -8145,8 +8122,7 @@ const saysShare = (id, foot) => {
       const bottom = Math.min(innerHeight, pr ? pr.bottom : innerHeight) - (panel?.classList.contains('more-below') ? 44 : 0)
       return { tag: a.tagName, act: a.dataset.act ?? a.className, lines: a.dataset.lines ?? null, text: a.textContent.trim().slice(0, 80), y: [Math.round(r.top), Math.round(r.bottom)], room: [Math.round(top), Math.round(bottom)], whole: !!panel && r.height > 0 && r.top >= top - 0.5 && r.bottom <= bottom + 0.5 }
     })
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const QUEUE15 = (await harbor15()).items.find(i => i.id === 'sync-queue').title, SLEEP15 = 'Persist the unsent edit queue before sleeping'
 
     // N1: a groomer renames the queue (inside the Sync epic) while Details is open on its citations (the last quote read
@@ -8328,8 +8304,7 @@ const saysShare = (id, foot) => {
   // ======== Round fifteen faces (council F1-F3): a column the map's side cuts reads in one style, a phone's product landing
   // sets its columns' goals and dates at 12 px, and a card's "+1 link" keeps 8 px off its border where its foot line has room.
   await section("Round fifteen faces", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes15 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open15 = async (size, q = '') => {
       const [viewport, { touch = false, dpr = 1 }] = sizes15[size]
@@ -8446,8 +8421,7 @@ const saysShare = (id, foot) => {
       const names = window.__zbText().filter(l => /^(title|otitle|htitle|tsticky|hsticky)$/.test(l.role) && l.alpha > 0.5 && l.px >= l.floor - 0.01 && l.box[0] >= -0.5 && l.box[1] >= -0.5 && l.box[0] + l.box[2] <= W + 0.5 && l.box[1] + l.box[3] <= H + 0.5).length
       return { cover: hit / (nx * ny), names }
     })
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
 
     // C1: with Harbor's queue selected, a click on Ledgerly's This month in the minimap, or a drag of the view there let
     // go, lands in Ledgerly with nothing of Harbor's selected: Details, Changes and the address are Ledgerly's, a reload
@@ -8607,8 +8581,7 @@ const saysShare = (id, foot) => {
   // ======== Round sixteen faces (council F1-F4): nothing on the map is an empty outline, a cut band names itself at a
   // size its slab warrants, only what is painted keeps chips off, and lines and the first-visit line keep clear.
   await section("Round sixteen faces", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes16 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open16 = async (size, q = '', welcomed = true) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes16[size]
@@ -8753,8 +8726,7 @@ const saysShare = (id, foot) => {
     const post16 = async ops => (await api('/api/products/harbor/changes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actor: 'groomer', runId: 'r16-notices', reason: 'Round sixteen notices check', ops }) })).seq
     const undo16 = seq => api(`/api/products/harbor/changes/${seq}/undo`, { method: 'POST' })
     const upd16 = (id, before, after) => ({ op: 'item.update', id, before, after })
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const DARK16 = 'Stop the white flash of the dark theme at launch', START16 = 'Stop the white flash of the dark theme at start', TABLETS16 = `${DARK16} on older Android tablets`, SHORT16 = 'Stop the white flash at launch'
     const AIR16 = 'Keep the last confirmed offline export available after the device restarts in airplane-mode sessions', LOW16 = 'Keep the last confirmed offline export available after the device restarts in low-battery sessions'
     const words16 = s => s.trim().split(/\s+/u).filter(Boolean)
@@ -9210,8 +9182,7 @@ const saysShare = (id, foot) => {
   // ======== Round seventeen faces (council F1-F3): a text cut for its room ends on a whole word, a quote's citation keeps
   // its line number with its source, and a link leaving the map ends at its chip, clear of the map buttons.
   await section("Round seventeen faces", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes17 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open17 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes17[size]
@@ -9361,8 +9332,7 @@ const saysShare = (id, foot) => {
       await p.waitForTimeout(300); await rest17(p)
       return { a, b: await look17(p), most }
     }
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
 
     // W1: a notch in at a product's landing with the pointer on the next product's sliver, at the stage's foot, holds at
     // its zoom in the product with "Point at a card…", notch after notch (1440 Harbor paged to Trailhead at z 3.94; the
@@ -9533,8 +9503,7 @@ const saysShare = (id, foot) => {
       const ox = (m.width - w[2] * k) / 2, oy = (m.height - w[3] * k) / 2, c = toW(window.__zb.cardRect(id))
       return [m.left + ox + (c[0] - w[0] + c[2] / 2) * k, m.top + oy + (c[1] - w[1] + c[3] / 2) * k]
     }, id)
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
 
     // D1: the invariant over every kind of move at every size. Each move starts with "Stop the white flash" (This week)
     // selected, so a move that leaves This week must let it go. (1440: from This week a drag to Later kept it selected,
@@ -9681,8 +9650,7 @@ const saysShare = (id, foot) => {
   // alone; a link ends at a card that says its name, else at a chip naming it; one link's chip names its card, cut on a
   // word, never on a card's foot row; an epic whose items would be named small stays folded at its product's landing.
   await section("Round eighteen FACES", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes18 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open18 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes18[size]
@@ -9978,8 +9946,7 @@ const saysShare = (id, foot) => {
     // 1920 from This week (8%, 7%, 0%) and the program's Q3 2027 at z 29 (0%: 70% black, 30% bare Atlas Data Pipeline
     // ground), and at 200% from the queue (0%: an empty This month, its band alone). Each now rests with them over 15%.
     {
-      const { execFileSync } = await import('node:child_process')
-      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+      if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
       const ids = []
       for (const pr of await api('/api/products')) ids.push(...(await api(`/api/products/${pr.product.id}`)).items.map(i => `i:${i.productId}:${i.id}`))
       const low = []
@@ -10249,8 +10216,7 @@ const saysShare = (id, foot) => {
       }
     }
     const look19 = p => p.evaluate(() => ({ ...window.__zb.view(), place: window.__zb.here().at(-1) ?? '' }))
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     /** Every column of the products and every epic and item in them, as their ids. */
     const landings19 = async products => {
       const p = await open19('d1440'), out = []
@@ -10377,8 +10343,7 @@ const saysShare = (id, foot) => {
   // card's edge; a lone folded epic names its items; a narrow map's peeking neighbour band is a tint, not a slab; an empty
   // column says "Nothing here yet"; an epic selected round the whole map is ringed where it shows.
   await section("Round nineteen PAINT", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes19 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
     const open19 = async (size, q) => {
       const [viewport, { touch = false, dpr = 1 }] = sizes19[size]
@@ -10507,8 +10472,7 @@ const saysShare = (id, foot) => {
   // only climbs and is spent at the portfolio, Forward comes down again; the view a click or an arrow leaves is the view
   // its address reopens; a portfolio address reveals its product.
   await section("Round nineteen NAV", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest19 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V19 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const open19 = async (size, q = '', reducedMotion = 'no-preference') => {
@@ -10737,8 +10701,7 @@ const saysShare = (id, foot) => {
   // every card; a folded epic's link chip is off its foot row; a phone names the epic selected behind its open item under
   // the crumbs, or draws nothing; an empty Later says so once; a column keeps one text size from rest to rest.
   await section("Round twenty PAINT", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes20 = { d1440: [{ width: 1440, height: 900 }, {}], w1000: [{ width: 1000, height: 640 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
     const rest20 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const open20 = async (size, q) => {
@@ -10902,8 +10865,7 @@ const saysShare = (id, foot) => {
   // sideways; Forward after a step up restores how far the entry had climbed; an arrow at a place's own zoom rests where
   // its address reopens.
   await section("Round twenty NAV", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const rest20 = async p => { await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(450); await p.waitForFunction(() => window.__zb.settled()); await p.waitForTimeout(150); await p.waitForFunction(() => window.__zb.settled()) }
     const V20 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true }] }
     const open20 = async (size, q = '') => {
@@ -11150,8 +11112,7 @@ const saysShare = (id, foot) => {
       }
       return out
     }
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const program20 = (await api('/api/products')).map(p => p.product.id).filter(id => id.startsWith('atlas-'))
     /** Each product's landing, and its columns', epics' and items' (`deep`), as ids. */
     const landings20 = async (products, deep) => {
@@ -11548,8 +11509,7 @@ const saysShare = (id, foot) => {
   // long name steps down to four fifths before it leaves a line blank under "…"; a column's names keep one size at every rest
   // of a scroll down it.
   await section("Round twenty-one PAINT", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes21 = { d1440: [{ width: 1440, height: 900 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
     const rest21 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const open21 = async (size, q) => {
@@ -11690,8 +11650,7 @@ const saysShare = (id, foot) => {
   // back. No word lies under it. The ceiling's notice says how a finger steps out truly, lasts 4 s and goes at the next
   // touch anywhere. A groomer's notice goes when its change is undone; an undo's notice never covers the card it restored.
   await section("Round twenty-one NOTICE", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes21 = { z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const rest21 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const open21 = async (size, q) => {
@@ -11855,8 +11814,7 @@ const saysShare = (id, foot) => {
 
   // ======== Round twenty-two PAINT (council P1-P8): what the map paints keeps clear of itself at every size.
   await section("Round twenty-two PAINT", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, { dpr: 2 }], p390: [{ width: 390, height: 844 }, { touch: true, dpr: 2 }], p320: [{ width: 320, height: 568 }, { touch: true, dpr: 2 }] }
     const rest22 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     const open22 = async (size, q) => {
@@ -12074,8 +12032,7 @@ const saysShare = (id, foot) => {
   // in its open face, not 180 px of blank. A phone column shows its neighbours as dots in the grip row; the column a
   // desktop landing's side cuts recedes as a neighbour.
   await section("Round twenty-two LAYOUT", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes22 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const rest22 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     /** A page at a size; `samples`: the portfolio as it is with the sample products alone (the program's teams left out of its list). */
@@ -12698,8 +12655,7 @@ const saysShare = (id, foot) => {
   // minimap faded only under a drawn name, the no-quotes line on narrow faces, portfolio cards that use their room, quiet
   // neighbours of a column or epic that is the place, and the map buttons counted in a landing's inset.
   await section("Round twenty-three PAINT", async () => {
-    const { execFileSync } = await import('node:child_process')
-    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) execFileSync(process.execPath, ['scripts/seed-program.mjs'], { cwd: root, env: { ...process.env, BACKLOG_URL: `http://127.0.0.1:${API}` } })
+    if (!(await api('/api/products')).some(p => p.product.id === 'atlas-payments')) program()
     const sizes23 = { d1440: [{ width: 1440, height: 900 }, {}], d1920: [{ width: 1920, height: 1080 }, {}], z200: [{ width: 720, height: 450 }, {}], p390: [{ width: 390, height: 844 }, { touch: true }], p320: [{ width: 320, height: 568 }, { touch: true }] }
     const rest23 = async p => { for (const ms of [400, 150, 0]) { await p.waitForFunction(() => window.__zb.settled(), null, { timeout: 90000 }); await p.waitForTimeout(ms) } }
     /** A page at a size; `samples`: the portfolio with the sample products alone (the program's teams left out of its list). */
@@ -12903,7 +12859,7 @@ const saysShare = (id, foot) => {
   console.log('FAIL  test crashed:', e.stack ?? e)
   failures++
 } finally {
-  await browser?.close()
+  await browser?.close().catch(() => {})
   for (const c of children) c.kill()
 }
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed')
