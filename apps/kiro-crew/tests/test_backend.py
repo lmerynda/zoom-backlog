@@ -377,12 +377,12 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(source["lines"], [POLISH, "We ship the price board this week."])
 
-    def test_unknown_products_and_sources_are_404_with_the_servers_reason(self) -> None:
+    def test_unknown_products_and_sources_are_404_in_words(self) -> None:
         self.configure(self.backlog.url)
         status, reply = self.backend.signed("GET", "/api/products/%C5%82odz")
         self.assertEqual((status, reply), (404, {"code": "not_found", "error": "This product is not there any more.", "detail": "unknown product łodz"}))
         status, reply = self.backend.signed("GET", f"/api/products/{self.product}/sources/src-none")
-        self.assertEqual((status, reply["error"]), (404, "unknown source src-none"))
+        self.assertEqual((status, reply), (404, {"code": "not_found", "error": "This source is not there any more.", "detail": None}))
 
     def test_items_of_every_product_come_in_one_list_with_blockers_named_in_full(self) -> None:
         self.configure(self.backlog.url)
@@ -472,7 +472,7 @@ class BackendTest(unittest.TestCase):
             "no text": ({**good, "text": " \n"}, "text must be a non-empty string"),
             "a title that is a number": ({**good, "title": 7}, "title must be a non-empty string"),
             "a server that is a number": ({**good, "server": 7}, "server must name"),
-            "an impossible date": ({**good, "occurredOn": "2026-02-30"}, "occurredOn"),
+            "an impossible date": ({**good, "occurredOn": "2026-02-30"}, "Give it a real date."),
             "an unknown kind": ({**good, "kind": "rumour"}, "kind must be one of"),
         }
         before = self.backlog.call("GET", f"/api/products/{self.product}")["sources"]
@@ -496,7 +496,7 @@ class BackendTest(unittest.TestCase):
         state = self.backend.signed("GET", f"/api/products/{product}")[1]
         self.assertEqual((state["items"][0]["status"], state["changes"][0]["undoneBy"]), ("dropped", 2))
         status, reply = self.backend.signed("POST", f"/api/products/{product}/changes/1/undo", {"server": self.backlog.url})
-        self.assertEqual((status, reply["error"]), (409, "change 1 was already undone by change 2"))
+        self.assertEqual((status, reply["error"]), (409, "It was undone already."))
         self.assertEqual(self.backend.signed("POST", f"/api/products/{product}/changes/2/undo", {"server": self.backlog.url})[1], {"seq": 3})
         self.assertEqual(self.backend.signed("GET", f"/api/products/{product}")[1]["items"][0]["status"], "open")
         self.assertEqual(self.backend.signed("POST", f"/api/products/{product}/changes/99/undo", {"server": self.backlog.url})[0], 404)

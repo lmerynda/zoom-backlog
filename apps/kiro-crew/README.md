@@ -107,7 +107,8 @@ valid gateway proxy signature (`X-KiroCrew-Proxy`, HMAC-SHA256 over `timestamp:M
 only `/health` answers unsigned. A server that cannot be reached is a 502, no address set a 409 `not_configured`.
 
 An error is `{code, error, detail}`: `error` says in words what did not work and what to do, `detail` is the raw reason
-(an address, an exception), or null. The page shows the words, with Retry, the Settings when the address may be the cause,
+(an address, an exception), or null. What the server is known to refuse is translated (`REFUSALS` in `backlog.py`); any
+other answer, whatever its status, keeps its reason in `detail`, because it may come from another program. The page shows the words, with Retry, the Settings when the address may be the cause,
 and "Ask the agent to fix it", and keeps the reason under a closed "Details". An error without `detail` did not come from
 this backend, so all of it is a raw reason.
 

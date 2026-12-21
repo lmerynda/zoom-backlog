@@ -176,11 +176,11 @@ test('a refused undo says why, next to the change', async () => {
   await at('/apps/zoom-backlog?product=atlas&tab=changes')
   const answer = server.answer
   server.answer = async (method, path, body) => {
-    if (method === 'post') throw Object.assign(new Error('409'), { status: 409, body: '{"code":"refused","error":"change 1 was already undone by change 3","detail":null}' })
+    if (method === 'post') throw Object.assign(new Error('409'), { status: 409, body: '{"code":"refused","error":"It was undone already.","detail":null}' })
     return answer(method, path, body)
   }
   await press('Undo: Reason 1')
-  expect(document.querySelector('[role=alert]')!.textContent).toContain('already undone by change 3')
+  expect(document.querySelector('[role=alert]')!.textContent).toContain('It was undone already.')
   await press('Ask the agent to fix it')
   expect(chats.handed[0]).toContain('“Reason 1” in Atlas could not be undone.')
 })

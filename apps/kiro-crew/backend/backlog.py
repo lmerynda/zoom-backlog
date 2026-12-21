@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 import threading
 import time
@@ -77,9 +78,13 @@ class BacklogServer:
                 raw = response.read()
         except urllib.error.HTTPError as error:
             reason = _error_reason(error.read())
-            if error.code in (404, 409, 413, 422):
-                raise ApiError(error.code, "not_found" if error.code == 404 else "refused", reason or error.reason) from None
-            raise ApiError(502, "upstream_error", BROKEN, f"{self.base} answered {error.code}: {reason or error.reason}") from None
+            words = next((words for status, known, words in REFUSALS if status == error.code and re.fullmatch(known, reason)), None)
+            if words:
+                raise ApiError(error.code, "not_found" if error.code == 404 else "refused", words.format(reason=reason)) from None
+            raw_reason = f"{self.base} answered {error.code}: {reason or error.reason}"
+            if reason and error.code in (409, 413, 422):
+                raise ApiError(error.code, "refused", REFUSED, raw_reason) from None
+            raise ApiError(502, "upstream_error", BROKEN, raw_reason) from None
         except (urllib.error.URLError, OSError) as error:
             cause = getattr(error, "reason", error)
             raise ApiError(502, "upstream_unreachable", _unreachable_text(cause), f"{self.base}: {cause}") from None
@@ -89,6 +94,23 @@ class BacklogServer:
             raise ApiError(502, "upstream_error", STRANGER, f"{self.base} did not answer with JSON") from None
 
 
+# What the server is known to refuse, as it words that, and what the person reads. Any other reason is a raw one: it may
+# come from a program that is no Zoom Backlog at all, so it is never shown as advice.
+REFUSALS = (
+    (404, r"unknown product .+", "This product is not there any more."),
+    (404, r"unknown source .+", "This source is not there any more."),
+    (404, r"no change .+ in .+", "This change is not there any more."),
+    (409, r"There is already a product called “.+”\. Give this one another name\.", "{reason}"),
+    (409, r"change \d+ was already undone by change \d+", "It was undone already."),
+    (409, r"(?s).+; re-read the product", "What it changed was changed again since. Undo the later change first."),
+    (413, r"request body too large", "That is more text than the server takes. Split it in two."),
+    (422, r"Give the product a name\.|Say in a sentence what the product is for\.", "{reason}"),
+    (422, r"change \d+ only adds or grooms sources; that cannot be undone", "It only added or groomed material. That cannot be undone."),
+    (422, r"title must be a non-empty string", "Give it a title."),
+    (422, r"occurredOn must be a real YYYY-MM-DD date .+", "Give it a real date."),
+    (422, r"the text is empty: nothing to add", "The text is empty, so there is nothing to add."),
+)
+REFUSED = "The Zoom Backlog server refused this, and nothing was changed."
 BROKEN = "Something answers at its address, but with an error. Restart the Zoom Backlog server, or check the address in Settings."
 STRANGER = "What answers at its address is not a Zoom Backlog server. Check the address in Settings."
 
