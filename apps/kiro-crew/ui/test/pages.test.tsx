@@ -6,8 +6,10 @@ import manifest from '../../app.json'
 import masked from '../../tests/masked.json'
 import { groomChat, itemChat } from '../src/chat'
 import { atlas, begin, change, item, world } from './backlog'
-import { HERE, beginPage, button, endPage, choose, field, fill, goBack, goForward, idOf, leave, pass, place, plain, press, show, status, text } from './page'
+import { HERE, beginPage, button, endPage, choose, field, fill, goBack, goForward, idOf, leave, pass, place, plain, press, show, slotOf, status, text } from './page'
 import { chats, said, server } from './sdk'
+
+const GROOMS = slotOf('groom-atlas')
 
 beforeEach(begin)
 afterEach(() => { endPage(); vi.restoreAllMocks() })
@@ -225,13 +227,13 @@ test('material is pasted into a product, its captions recognised, and shown afte
 test('Groom opens the one chat of the product, with what a person would write and the link as a draft', async () => {
   await at('/apps/zoom-backlog?product=atlas')
   await press('Groom')
-  expect(chats.created).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', agent: 'zoom-backlog-groomer', title: 'Groom Atlas' }])
-  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about', message: `Groom Atlas\n\n${window.location.origin}/apps/zoom-backlog?product=atlas&${HERE}`, autoSend: false }])
+  expect(chats.created).toEqual([{ slotKey: GROOMS, agent: 'zoom-backlog-groomer', title: 'Groom Atlas' }])
+  expect(chats.opened).toEqual([{ slotKey: GROOMS, panelTab: 'about', message: `Groom Atlas\n\n${window.location.origin}/apps/zoom-backlog?product=atlas&${HERE}`, autoSend: false }])
 })
 
 test('a grooming chat that has finished leaves Groom to be pressed again', async () => {
   beginPage('/apps/zoom-backlog?product=atlas')
-  chats.sessions = [{ key: 'zoom-backlog-groom-atlas', running: false, waitingForInput: true, pendingApproval: null, needsFullChat: false }]
+  chats.sessions = [{ key: GROOMS, running: false, waitingForInput: true, pendingApproval: null, needsFullChat: false }]
   await show()
   await press('Groom')
   expect(chats.opened[0].message).toContain('Groom Atlas')
@@ -242,10 +244,10 @@ test.each([
   ['waiting for an approval', { running: true, pendingApproval: {} }, 'Grooming chat · waits for you'],
 ])('a grooming chat that is %s shows on the product, and opens as it is', async (_, session, label) => {
   beginPage('/apps/zoom-backlog?product=atlas')
-  chats.sessions = [{ key: 'zoom-backlog-groom-atlas', waitingForInput: false, needsFullChat: false, ...session }]
+  chats.sessions = [{ key: GROOMS, waitingForInput: false, needsFullChat: false, ...session }]
   await show()
   await press(label)
-  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about' }])
+  expect(chats.opened).toEqual([{ slotKey: GROOMS, panelTab: 'about' }])
 })
 
 test('a server that stops is said once; what was read stays, and nothing that needs it can be pressed', async () => {
@@ -907,7 +909,7 @@ test('items of the same id in two products are two rows, and two chats', async (
     endPage()
     await at(`/apps/zoom-backlog?product=${product}&item=it-fast`)
     await press('Ask the agent about it')
-    expect(chats.created).toEqual([{ slotKey: `zoom-backlog-item-${product}.it-fast`, agent: 'zoom-backlog-groomer', title }])
+    expect(chats.created).toEqual([{ slotKey: slotOf(`item-${product}.it-fast`), agent: 'zoom-backlog-groomer', title }])
     if (product === 'atlas') endPage()
   }
 })
@@ -918,14 +920,14 @@ test.each([
   ['a text the dashboard recovered', { text: 'Groom Atlas', applied: ['a'] }],
 ])('a chat that holds %s, not sent, is opened as it is', async (_, draft) => {
   await at('/apps/zoom-backlog?product=atlas')
-  localStorage.setItem('mc-chat-drafts', JSON.stringify({ 'zoom-backlog-groom-atlas': draft }))
+  localStorage.setItem('mc-chat-drafts', JSON.stringify({ [GROOMS]: draft }))
   await press('Groom')
-  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about' }])
+  expect(chats.opened).toEqual([{ slotKey: GROOMS, panelTab: 'about' }])
 })
 
 test('a chat whose text was sent or deleted is given the request again', async () => {
   await at('/apps/zoom-backlog?product=atlas')
-  localStorage.setItem('mc-chat-drafts', JSON.stringify({ 'zoom-backlog-groom-pay': 'x', 'zoom-backlog-groom-atlas': ' ' }))
+  localStorage.setItem('mc-chat-drafts', JSON.stringify({ [slotOf('groom-pay')]: 'x', [GROOMS]: ' ' }))
   await press('Groom')
   expect(chats.opened[0].message).toContain('Groom Atlas')
 })
@@ -933,17 +935,17 @@ test('a chat whose text was sent or deleted is given the request again', async (
 const THERE = { running: false, waitingForInput: true, pendingApproval: null, needsFullChat: false }
 test.each([[false], [true]])('a chat that is there keeps the name the person gave it (list still loading: %s)', async (loading) => {
   await at('/apps/zoom-backlog?product=atlas')
-  Object.assign(chats, { loading, sessions: [{ key: 'zoom-backlog-groom-atlas', title: 'My launch followup', ...THERE }] })
+  Object.assign(chats, { loading, sessions: [{ key: GROOMS, title: 'My launch followup', ...THERE }] })
   await press('Groom')
   expect(chats.sessions[0].title).toBe('My launch followup')
   expect(chats.opened[0].message).toContain('Groom Atlas')
 })
 
-test.each(['{', 'null', '{"zoom-backlog-groom-atlas":{}}', '{"zoom-backlog-groom-atlas":7}'])('unsent texts stored as %s cannot be read: the chat opens, and nothing is added', async (stored) => {
+test.each(['{', 'null', `{"${GROOMS}":{}}`, `{"${GROOMS}":7}`])('unsent texts stored as %s cannot be read: the chat opens, and nothing is added', async (stored) => {
   await at('/apps/zoom-backlog?product=atlas')
   localStorage.setItem('mc-chat-drafts', stored)
   await press('Groom')
-  expect(chats.opened).toEqual([{ slotKey: 'zoom-backlog-groom-atlas', panelTab: 'about' }])
+  expect(chats.opened).toEqual([{ slotKey: GROOMS, panelTab: 'about' }])
 })
 
 test.each([
@@ -980,6 +982,22 @@ test('a link opens when its server is followed again, and a page that names no t
   endPage()
   await at(`/apps/zoom-backlog?view=items&q=a&server=${idOf('http://127.0.0.1:1')}`)
   expect(place(`server=${idOf(OTHER)}`)).toBe('/apps/zoom-backlog?view=items&q=a')
+})
+
+test('Groom on another server is another chat, with its own request; the draft for the first one stays as it is', async () => {
+  for (const [from, label, about] of [['?product=atlas', 'Groom', 'groom-atlas'], ['?product=atlas&item=it-fast', 'Ask the agent about it', 'item-atlas.it-fast'], ['', 'Ask the agent', 'everything']]) {
+    await at(`/apps/zoom-backlog${from}`)
+    localStorage.setItem('mc-chat-drafts', JSON.stringify({ [GROOMS]: 'for A' }))
+    await changeServer(OTHER)
+    await press(label)
+    const [{ slotKey, message }] = chats.opened
+    expect(slotKey).toBe(slotOf(about, OTHER))
+    expect(slotKey).not.toBe(slotOf(about))
+    expect(message).toContain(`server=${idOf(OTHER)}`)
+    expect(JSON.parse(localStorage.getItem('mc-chat-drafts')!)).toEqual({ [GROOMS]: 'for A' })
+    if (from) endPage()
+    if (from) begin()
+  }
 })
 
 test('a product that is open goes with the page to the other server; what was open before is not opened there by Back', async () => {

@@ -5,10 +5,10 @@
  */
 import { fmtRelative, useAppInfo, useNavigate } from '@kirocrew/app-sdk'
 import { Badge, Btn, ContentSkeleton, EmptyState, SearchInput } from '@kirocrew/app-sdk/ui'
-import { ArrowUpRight, Layers, ListTodo, SearchX, Settings as Gear } from 'lucide-react'
+import { ArrowUpRight, Layers, ListTodo, SearchX, Settings as Gear, Unplug } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { type Address, type Place, addressOf } from './address'
-import { type Thing, markOf, thingOf } from './chat'
+import { type Subject, type Thing, markOf, subjectOf } from './chat'
 import {
   BacklogContext, type ItemHead, type Pass, type Plan, type ProductState, type ProductSummary, type SourceMeta,
   byRank, horizonLabel, inForce, useBacklog, matches, passes, plural, steps, tally, today, useFollowing, useRead,
@@ -28,10 +28,10 @@ const FEW = 6
 
 export default function BacklogPanel({ session: { sessionKey, slotKey } }: { session: Chat }) {
   const backlog = useFollowing()
-  const own = useMemo(() => (slotKey ? thingOf(slotKey) : null), [slotKey])
+  const own = useMemo(() => (slotKey ? subjectOf(slotKey) : null), [slotKey])
   return (
     <BacklogContext.Provider value={backlog}>
-      {own ? <Frame thing={own}><Beside thing={own} choice={null} /></Frame> : <AnyChat key={sessionKey} sessionKey={sessionKey} />}
+      {own ? <Frame about={own}><Beside about={own} choice={null} /></Frame> : <AnyChat key={sessionKey} sessionKey={sessionKey} />}
     </BacklogContext.Provider>
   )
 }
@@ -41,21 +41,23 @@ function AnyChat({ sessionKey }: { sessionKey: string }) {
   const [picked, pick] = usePicked(sessionKey)
   const [changing, setChanging] = useState(false)
   const { data: products } = useRead<ProductSummary[]>('/products')
-  const { thing, since } = picked ?? { thing: undefined, since: '' }
+  const { status } = useBacklog()
+  const here = status?.server_id ?? ''
+  const { about, since } = picked ?? { about: undefined, since: '' }
   const mark = markOf(sessionKey)
   const choice: Choosing = {
     change: () => setChanging(true),
-    forget: () => pick({ thing: null, since }),
+    forget: () => pick({ about: null, since }),
   }
   return (
-    <Frame thing={(!changing && thing) || {}}>
+    <Frame about={changing ? null : about ?? null}>
       {mark && <News mark={mark} since={since} show={pick} />}
-      {thing && !changing ? <Beside key={JSON.stringify(thing)} thing={thing} choice={choice} /> : (
+      {about && !changing ? <Beside key={JSON.stringify(about)} about={about} choice={choice} /> : (
         <>
-          {thing === null && <p role="status" className="m-0 mb-3 text-muted">What this tab showed is not in the backlog any more.</p>}
+          {about === null && <p role="status" className="m-0 mb-3 text-muted">What this tab showed is not in the backlog any more.</p>}
           <Pick
-            onPick={(chosen) => { pick({ thing: chosen, since: latest(products) }); setChanging(false) }}
-            onCancel={thing ? () => setChanging(false) : null}
+            onPick={(thing) => { pick({ about: { server: here, thing }, since: latest(products) }); setChanging(false) }}
+            onCancel={about ? () => setChanging(false) : null}
           />
         </>
       )}
@@ -64,10 +66,10 @@ function AnyChat({ sessionKey }: { sessionKey: string }) {
 }
 
 /** The server's notice, then `children` once there is a server to show something of. */
-function Frame({ thing, children }: { thing: Thing; children: React.ReactNode }) {
+function Frame({ about, children }: { about: Subject | null; children: React.ReactNode }) {
   const { status, lost } = useBacklog()
   return (
-    <Around thing={thing}>
+    <Around about={about}>
       <div className="h-full overflow-y-auto p-3 text-[13px] [overflow-wrap:anywhere]">
         <Trouble />
         {!status && !lost && <ContentSkeleton rows={6} />}
@@ -79,12 +81,13 @@ function Frame({ thing, children }: { thing: Thing; children: React.ReactNode })
 }
 
 /** The links of the app's pages, as they work beside a chat: they lead to the page. */
-function Around({ thing, children }: { thing: Thing; children: React.ReactNode }) {
+function Around({ about, children }: { about: Subject | null; children: React.ReactNode }) {
   const { name } = useAppInfo()
   const navigate = useNavigate()
   const { status } = useBacklog()
-  const { product, item } = thing
   const server = status?.server_id
+  // A request for the agent names the thing on screen: none of another server's is.
+  const { product, item } = about && about.server === server ? about.thing : ({} as Thing)
   const place = useMemo((): Address => {
     const open = (to: Place) => navigate(addressOf(name, { ...to, server }))
     return { params: new URLSearchParams(addressOf('', { product, item, server }).split('?')[1]), open, refine: open }
@@ -96,7 +99,7 @@ function Around({ thing, children }: { thing: Thing; children: React.ReactNode }
  * `since`: the latest change of the backlog at that time, by its server's clock. What the agent does later is news. It
  * stays when the thing turns out to be gone (null), so that no older pass comes back in its place.
  */
-interface Picked { thing: Thing | null; since: string }
+interface Picked { about: Subject | null; since: string }
 /** For a chat whose thing is picked: to pick another one, and to forget one that is gone. */
 interface Choosing { change: () => void; forget: () => void }
 
@@ -114,8 +117,8 @@ function usePicked(sessionKey: string): [Picked | null, (picked: Picked) => void
   const raw = unkept ?? kept
   const picked = useMemo(() => {
     try {
-      const { thing, since } = JSON.parse(raw || '{}') as Partial<Picked>
-      return thing !== undefined && since !== undefined ? { thing, since } : null
+      const { about, since } = JSON.parse(raw || '{}') as Partial<Picked>
+      return about !== undefined && since !== undefined ? { about, since } : null
     } catch {
       return null // not written by this page: asked again
     }
@@ -143,16 +146,38 @@ const onStored = (changed: () => void) => {
 /** Brings a product to the front when the agent of this chat, known by its `mark`, begins a pass on it after `since`. */
 function News({ mark, since, show }: { mark: string; since: string; show: (picked: Picked) => void }) {
   const { data: newest } = useRead<{ product: string; at: string } | null>(`/passes/${mark}`)
+  const server = useBacklog().status?.server_id
   useEffect(() => {
-    if (newest && newest.at > since) show({ thing: { product: newest.product }, since: newest.at })
-  }, [newest, since, show])
+    if (server && newest && newest.at > since) show({ about: { server, thing: { product: newest.product } }, since: newest.at })
+  }, [server, newest, since, show])
   return null
 }
 
-function Beside({ thing, choice }: { thing: Thing; choice: Choosing | null }) {
+function Beside({ about: { server, thing }, choice }: { about: Subject; choice: Choosing | null }) {
+  const { status } = useBacklog()
   const onChange = choice && choice.change
+  if (server !== status?.server_id) return <Elsewhere onChange={onChange} />
   if (!thing.product) return <Everything onChange={onChange} />
   return <InProduct product={thing.product} item={thing.item} onChange={onChange} onGone={choice && choice.forget} />
+}
+
+/** The chat is about something of a server that is not followed now. What this one has of the same name is something else. */
+function Elsewhere({ onChange }: { onChange: (() => void) | null }) {
+  const { status } = useBacklog()
+  const { open } = usePlace()
+  return (
+    <EmptyState
+      icon={<Unplug size={28} />}
+      title="This chat is about another Zoom Backlog server"
+      subtitle={`This tab follows ${status?.backlog_url} now. Put the address of the other server in Settings to see what the chat is about.`}
+      action={
+        <span className="flex flex-wrap justify-center gap-2">
+          {onChange && <Btn onClick={onChange}>Change</Btn>}
+          <Btn onClick={() => open({ view: 'settings' })}><Gear size={14} /> Settings</Btn>
+        </span>
+      }
+    />
+  )
 }
 
 /** The name of the thing, which opens it in full. */

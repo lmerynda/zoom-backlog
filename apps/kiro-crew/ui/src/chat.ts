@@ -1,4 +1,4 @@
-/** The agent's chats. One chat per job and thing: asking again opens the same one. */
+/** The agent's chats. One chat per job and thing of a server: asking again opens the same one. */
 import { useAppApi, useChatLauncher, useHostSessions } from '@kirocrew/app-sdk'
 import { useState } from 'react'
 import { addressOf } from './address'
@@ -69,15 +69,14 @@ export type AgentChat = ReturnType<typeof useAgentChat>
 
 /** What a chat is about: an item of a product, a product, or the whole backlog. */
 export interface Thing { product?: string; item?: string }
+/** The thing with the id of its server: what has the same name on another one is something else. */
+export interface Subject { server: string; thing: Thing }
 
-/** The thing of one of this app's own chats, read from its key; null for a key of another kind. */
-export function thingOf(slotKey: string): Thing | null {
-  const key = slotKey.slice(PREFIX.length)
-  if (key === EVERYTHING) return {}
-  const [, product] = /^groom-(.+)$/.exec(key) ?? []
-  if (product) return { product }
-  const [, home, item] = /^item-([^.]+)\.(.+)$/.exec(key) ?? []
-  return item ? { product: home, item } : null
+/** The subject of one of this app's own chats, read from its key; null for a key of another kind. */
+export function subjectOf(slotKey: string): Subject | null {
+  const [, server, job, product, home, item] = /^([0-9a-f]{8})-(?:(everything)|groom-(.+)|item-([^.]+)\.(.+))$/.exec(slotKey.slice(PREFIX.length)) ?? []
+  if (!server) return null
+  return { server, thing: job ? {} : product ? { product } : { product: home, item } }
 }
 
 /**
@@ -91,8 +90,7 @@ export function markOf(sessionKey: string): string {
   return `-c${sum.toString(16).padStart(8, '0')}`
 }
 
-const EVERYTHING = 'ask-products'
-export const groomKey = (product: string) => `groom-${product}`
+export const groomKey = (server: string, product: string) => `${server}-groom-${product}`
 
 /**
  * A request is what a person would write, and the address of the thing it is about. The agent gets everything else
@@ -100,7 +98,7 @@ export const groomKey = (product: string) => `groom-${product}`
  * a thing is masked before it stands in the sentence, and in the chat's name.
  */
 export const groomChat = (server: string, product: { id: string; name: string }): Chat => ({
-  key: groomKey(product.id),
+  key: groomKey(server, product.id),
   title: `Groom ${clean(product.name)}`,
   request: `Groom ${clean(product.name)}`,
   about: { product: product.id },
@@ -108,7 +106,7 @@ export const groomChat = (server: string, product: { id: string; name: string })
 })
 
 export const productsChat = (server: string): Chat => ({
-  key: EVERYTHING,
+  key: `${server}-everything`,
   title: 'Ask about the backlog',
   request: 'Which products need grooming, and what is planned for this week?',
   about: {},
@@ -116,7 +114,7 @@ export const productsChat = (server: string): Chat => ({
 })
 
 export const itemChat = (server: string, product: { id: string; name: string }, item: { id: string; title: string }): Chat => ({
-  key: `item-${product.id}.${item.id}`, // two products may have an item of the same id; no id has a dot
+  key: `${server}-item-${product.id}.${item.id}`, // two products may have an item of the same id; no id has a dot
   title: clean(item.title),
   request: `Where does “${clean(item.title)}” in ${clean(product.name)} stand, and what holds it up?`,
   about: { product: product.id, item: item.id },

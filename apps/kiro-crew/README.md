@@ -18,8 +18,8 @@ dashboard:
   a change or undoes the undo, and hands the grooming to the agent.
 - **`zoom-backlog-groomer` agent** with the **`zoom-backlog` skill**: answers backlog questions and grooms products from
   Crew chat through the server's HTTP API, one undoable change per decision with quoted evidence (the rules of
-  `.claude/skills/groom-backlog`). Each product has one grooming chat, and each item of a product one of its own. The
-  product's page shows while the grooming runs, or waits for an answer. Opening a chat puts the request into it, not
+  `.claude/skills/groom-backlog`). Each product has one grooming chat, and each item of a product one of its own, on each
+  server: the same name on another server is another chat. The product's page shows while the grooming runs, or waits for an answer. Opening a chat puts the request into it, not
   sent. A chat that holds text not sent yet is opened as it is, and one that exists keeps the name a person gave it. A
   request is what a person would write and one link: "Groom Atlas Search" and the product's address on the page.
   Everything else the agent gets with one command from that link, `skills/zoom-backlog/scripts/backlog.py`: the server's
@@ -56,9 +56,10 @@ dashboard open on its own machine: the viewer answers no other page. From anothe
 offers the map in a browser tab when that machine can reach the server. The frame adds no steps to the history. What one
 goes into on the map is a step of the page, a selection changes the step one is in, and another theme draws the map anew.
 
-The tab (`Panel.tsx`, a bundle of its own in `dist/panel.mjs`) reads the product or item off the key of the app's own
-chats (`thingOf` in `chat.ts`). What a person picks for another chat is kept in the browser under that chat's key, for
-every window of that chat, and forgotten once the server says it is gone; the time it was picked at stays, so that no older
+The tab (`Panel.tsx`, a bundle of its own in `dist/panel.mjs`) reads the server and the product or item off the key of the
+app's own chats (`subjectOf` in `chat.ts`). While the page follows another server than the chat's, the tab says so and shows
+nothing of the same name. What a person picks for another chat is kept in the browser with its server under that chat's
+key, for every window of that chat, and forgotten once the server says it is gone; the time it was picked at stays, so that no older
 pass comes back in its place. A pass of that chat's own agent is known by the
 end of its `runId`, a sum of the chat's key that the agent's command puts there (`markOf` in `chat.ts`, `chat_mark` in
 `backlog.py`): one begun after the pick replaces it. The tab asks

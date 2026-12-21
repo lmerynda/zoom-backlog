@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import BacklogPanel from '../src/Panel'
 import { atlas, begin, change, item, world } from './backlog'
 import { markOf } from '../src/chat'
-import { button, fill, pass, place, press, status, text } from './page'
+import { button, fill, idOf, pass, place, plain, press, slotOf, status, text } from './page'
 import { startAt } from './browser'
 import { server } from './sdk'
 
@@ -34,7 +34,7 @@ afterEach(() => {
 })
 
 test('a grooming chat shows its product: the last pass, the goals, the week and what waits, each a way to its page', async () => {
-  await beside('zoom-backlog-groom-atlas')
+  await beside(slotOf('groom-atlas'))
   expect(heading()).toBe('Atlas')
   for (const words of ['Last grooming', '1 added', 'Start typeahead.', 'Plan has ended', 'No goal yet.', '1 source to groom', 'Waits for 1']) expect(text()).toContain(words)
   expect(button('Change')).toBeUndefined()
@@ -46,9 +46,51 @@ test('a grooming chat shows its product: the last pass, the goals, the week and 
   expect(place()).toBe('/apps/zoom-backlog?product=atlas&tab=changes&pass=run-1')
 })
 
+/** The address of the server is changed in Settings, to one that has things of the same names. */
+const OTHER = 'http://192.0.2.7:5190'
+const follow = async (url: string, version: string) => {
+  world.state = { ...world.state, server: url, server_id: idOf(url), product: { ...world.state.product, name: url === OTHER ? 'The other Atlas' : 'Atlas' } }
+  world.now = { ...status({ backlog_url: url, products: 2 }), version }
+  await pass(4_000)
+}
+
+test.each(['groom-atlas', 'item-atlas.it-fast', 'everything'])('a chat about something of another server says so, and shows nothing of the same name here: %s', async (about) => {
+  await beside(slotOf(about))
+  const own = heading()
+  await follow(OTHER, 'v2')
+  expect(text()).toContain('This chat is about another Zoom Backlog server')
+  expect(text()).toContain(`This tab follows ${OTHER} now.`)
+  for (const words of ['Atlas', 'Title of it-fast', 'All products', 'Start typeahead.']) expect(text()).not.toContain(words)
+  await press('Settings')
+  expect(plain(window.location.pathname + window.location.search, `server=${idOf(OTHER)}`)).toBe('/apps/zoom-backlog?view=settings')
+  // The same chat of this server, and the first one again once its server is back.
+  await beside(slotOf(about, OTHER))
+  expect(text()).not.toContain('This chat is about another')
+  expect(heading()).toBeTruthy()
+  await beside(slotOf(about))
+  await follow('http://127.0.0.1:5190', 'v3')
+  expect(heading()).toBe(own)
+})
+
+test('what a person picked for a chat is of the server it was picked on: on another one the tab says so and can be asked again', async () => {
+  await beside(null)
+  await press('Atlas')
+  await follow(OTHER, 'v2')
+  expect(text()).toContain('This chat is about another Zoom Backlog server')
+  expect(text()).not.toContain('The other Atlas')
+  await press('Change')
+  await press('The other Atlas')
+  expect(heading()).toBe('The other Atlas')
+  await follow('http://127.0.0.1:5190', 'v3')
+  expect(text()).toContain('This chat is about another Zoom Backlog server')
+  // Its agent begins a pass on the server that is followed: that is what the chat is about now.
+  await grooms(`atlas-7${markOf(CHAT)}`, '2026-12-19T12:30:00Z', 'v4')
+  expect(heading()).toBe('Atlas')
+})
+
 test('a pass of another day is one line under what is planned now', async () => {
   vi.setSystemTime(Date.parse(NOON) + 86_400_000)
-  await beside('zoom-backlog-groom-atlas')
+  await beside(slotOf('groom-atlas'))
   expect(text().indexOf('1 source to groom')).toBeLessThan(text().indexOf('Last grooming'))
   expect(text()).toContain(`at ${NOON} · 1 added`)
   expect(button('Planning')).toBeTruthy()
@@ -56,7 +98,7 @@ test('a pass of another day is one line under what is planned now', async () => 
 })
 
 test('it grows while the agent works, and an undone step is not counted', async () => {
-  await beside('zoom-backlog-groom-atlas')
+  await beside(slotOf('groom-atlas'))
   const more = item('it-new', { title: 'Retry once' })
   world.state = { ...atlas, items: [...atlas.items, more], changes: [...atlas.changes, change(3, { ops: [{ op: 'item.create', item: more }] })] }
   world.now = { ...world.now, version: 'v2' }
@@ -70,7 +112,7 @@ test('it grows while the agent works, and an undone step is not counted', async 
 })
 
 test('a chat about an item shows where it stands and whose words it came from', async () => {
-  await beside('zoom-backlog-item-atlas.it-fast')
+  await beside(slotOf('item-atlas.it-fast'))
   expect(heading()).toBe('Title of it-fast')
   for (const words of ['Item in Atlas', 'This week', 'Summary of it-fast.', 'Waits for', 'A ledger', 'Zoë: we need it.', 'Planning, line 2']) expect(text()).toContain(words)
   await press('Open')
@@ -78,7 +120,7 @@ test('a chat about an item shows where it stands and whose words it came from', 
 })
 
 test('the chat about the whole backlog shows every product with its week', async () => {
-  await beside('zoom-backlog-ask-products')
+  await beside(slotOf('everything'))
   expect(heading()).toBe('All products')
   await press('Payments')
   expect(place()).toBe('/apps/zoom-backlog?product=pay')
@@ -118,11 +160,11 @@ test('a chat not begun yet has no name to remember the answer by', async () => {
 })
 
 test('what is not there, a server that is down and one not connected are said in the tab, with what to do', async () => {
-  await beside('zoom-backlog-groom-gone')
+  await beside(slotOf('groom-gone'))
   expect(text()).toContain('This product is not there')
-  await beside('zoom-backlog-item-atlas.it-gone')
+  await beside(slotOf('item-atlas.it-gone'))
   expect(text()).toContain('This item is not there')
-  await beside('zoom-backlog-groom-atlas')
+  await beside(slotOf('groom-atlas'))
   world.now = { ...world.now, online: false, error: 'Nothing is running at its address.' }
   await pass(4_000)
   expect(heading()).toBe('Atlas')
@@ -140,7 +182,7 @@ test('a read that fails has its notice, and a way to try again', async () => {
     if (path.endsWith('/products/atlas')) throw Object.assign(new Error('500'), { status: 500, body: 'boom' })
     return answer(method, path, body)
   }
-  await beside('zoom-backlog-groom-atlas')
+  await beside(slotOf('groom-atlas'))
   expect(text()).toContain('The product could not be read')
   server.answer = answer
   await press('Retry')

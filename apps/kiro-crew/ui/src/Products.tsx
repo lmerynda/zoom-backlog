@@ -3,7 +3,7 @@ import { fmtRelative } from '@kirocrew/app-sdk'
 import { Badge, Btn, Card, EmptyState } from '@kirocrew/app-sdk/ui'
 import { ListTodo, Plus } from 'lucide-react'
 import { groomKey, useAgentChat } from './chat'
-import { type ProductSummary, plural, useRead } from './data'
+import { type ProductSummary, plural, useBacklog, useRead } from './data'
 import { CARDS, Muted, Shown } from './parts'
 import { useOpener } from './place'
 
@@ -31,7 +31,7 @@ export function Products({ onNew }: { onNew: () => void }) {
 
 function ProductCard({ summary }: { summary: ProductSummary }) {
   const opener = useOpener({ product: summary.product.id })
-  const chat = useAgentChat().stateOf(groomKey(summary.product.id))
+  const chat = useAgentChat().stateOf(groomKey(useBacklog().status?.server_id ?? '', summary.product.id))
   const { product, ungroomedSources: fresh } = summary
   return (
     <li className="relative min-w-0 [overflow-wrap:anywhere]">

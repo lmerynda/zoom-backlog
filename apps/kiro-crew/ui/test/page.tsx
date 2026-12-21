@@ -43,6 +43,8 @@ export function endPage(): void {
 
 /** A server's short id as the tests' backend makes it. */
 export const idOf = (url: string) => [...url].reduce((sum, one) => Math.imul(sum ^ one.charCodeAt(0), 0x01000193) >>> 0, 0x811c9dc5).toString(16).padStart(8, '0')
+/** The key of a chat of this app about something of a server. */
+export const slotOf = (about: string, url = 'http://127.0.0.1:5190') => `zoom-backlog-${idOf(url)}-${about}`
 export const HERE = `server=${idOf('http://127.0.0.1:5190')}`
 
 const withId = (now: Omit<Status, 'server_id'>): Status => ({ ...now, server_id: now.backlog_url && idOf(now.backlog_url) })
