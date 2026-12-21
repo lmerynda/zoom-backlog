@@ -150,22 +150,49 @@ export const LANED_BAND = 40
  */
 export const EPIC_ITEM_PX = 170
 
-/**
- * The local size of an epic's items, base cards, in `lanes` lanes and `rows` rows, STACK_GAP between and round them. Base
- * cards, not row cards: an item landed by width keeps a card's shape, so an open face with no quotes has room for its
- * summary at 15 px (a 320 row card held 13.4) and two across hold a name of three lines over its foot.
- */
-const epicGrid = (lanes: number, rows: number): [number, number] => [lanes * CARD_W + (lanes + 1) * STACK_GAP, rows * CARD_H + (rows + 1) * STACK_GAP]
+/** The local width of `lanes` lanes of an epic's items, STACK_GAP between and round them. */
+const lanesW = (lanes: number) => lanes * CARD_W + (lanes + 1) * STACK_GAP
+
+/** What an item's closed face says: its name, and the line under it ("blocked by 1 · 2 quotes"). */
+export interface Face { title: string; foot: string }
+/** The least an epic's own items are named at at its landing read by width, CSS px (render.ts nameFit: a tenth under PLACE_NAME_PX). */
+const EPIC_NAME_PX = 16.2
+/** The most lines such a name takes beside another item. */
+const LANE_LINES = 4
 
 /**
- * The card of an epic holding `n` items in a product read by `read` (a phone, 200%): a lane wide, its items base cards in
- * `lanes` lanes (as many as the read width has EPIC_ITEM_PX for, and no more than its items or two), STACK_GAP between and round them as in a stacked column,
- * at the card's inner width; its band LANED_BAND units. A lone item keeps the size it has beside a second, so an epic of
+ * How an epic read by width lays its `items` out: in as many lanes as the read width has EPIC_ITEM_PX for (no more than
+ * its items or two) and as name every one of them at EPIC_NAME_PX in LANE_LINES lines, each word whole; else in one. And
+ * how tall each is: a base card, or what the longest name needs over its foot (render.ts nameFit). So no name there is
+ * drawn under 16 px for want of room (390 drew "Recent notes on the empty search screen" at 15.9, 360 every name at 13).
+ * Base cards, not row cards: an item landed by width keeps a card's shape, so an open face with no quotes has room for its
+ * summary at 15 px (a 320 row card held 13.4).
+ */
+function epicItems(items: Face[], width: number): { lanes: number; h: number } {
+  for (let lanes = Math.max(1, Math.min(Math.max(items.length, 2), Math.floor(width / EPIC_ITEM_PX))); ; lanes--) {
+    // CSS px a unit of an item draws at at the epic's landing, across PRODUCT_FILL of the read width (main.ts landing).
+    // A map not measured yet has no such scale: its items are base cards.
+    const k = width > 0 ? (width * PRODUCT_FILL * (1 - 2 * PAD)) / lanesW(lanes) : 1
+    // The least of the sizes its name is drawn at that is EPIC_NAME_PX or more, in its room beside its icon, a little under
+    // what the face measures; its foot as rowCardHeight has it.
+    const size = Math.min(...[1, 0.85, 0.72].map(f => 23 * f).filter(s => s * k >= EPIC_NAME_PX), Math.max(23, EPIC_NAME_PX / k)), room = (CARD_W - 32 - size * 1.45) * 0.97
+    const fs = Math.ceil(Math.max(15.5, READ_FOOT_PX / k) * 4) / 4
+    const lines = items.map(i => boldLines(i.title, size, room))
+    if (lanes > 1 && !(Math.max(1, ...lines) <= LANE_LINES && items.every(i => wordsFit(i.title, size, room)))) continue
+    const foot = (i: Face) => (i.foot ? 4 + fs * 1.2 * (emWidth(i.foot) * fs > CARD_W - 32 ? 2 : 1) : 2)
+    return { lanes, h: Math.max(CARD_H, ...items.map((i, n) => 14 + lines[n] * size * 1.2 + foot(i) + 8 + ROW_SLACK)) }
+  }
+}
+
+/**
+ * The card of an epic holding `items` in a product read by `read` (a phone, 200%): a lane wide, its items in lanes
+ * (epicItems, `item` units tall each), STACK_GAP between and round them as in a stacked column, at the card's inner width; its band LANED_BAND units. A lone item keeps the size it has beside a second, so an epic of
  * one item is never taller than one of two. So an epic landed by width is never wider than the map, its items read as a
  * column's cards do, and at a product's landing it is a band and an item's height per row of its items.
  */
-export function epicCard(n: number, read: ReadShape, elsewhere: string[][]): { size: [number, number]; header: number; lanes: number; rest: number } {
-  const lanes = Math.max(1, Math.min(Math.max(n, 2), Math.floor(read.width / EPIC_ITEM_PX))), [w, h] = epicGrid(lanes, Math.max(1, Math.ceil(n / lanes)))
+export function epicCard(items: Face[], read: ReadShape, elsewhere: string[][]): { size: [number, number]; header: number; lanes: number; rest: number; item: number } {
+  const { lanes, h: item } = epicItems(items, read.width), rows = Math.max(1, Math.ceil(items.length / lanes))
+  const w = lanesW(lanes), h = rows * item + (rows + 1) * STACK_GAP
   const pad = PAD * CARD_W
   // Under its items, the list of its items in other horizons (elsewhereHeight) at its landing, across PRODUCT_FILL of the
   // read width (main.ts landing), with ELSEWHERE.pad over and under it: the card holds what its body draws, so the next
@@ -176,7 +203,7 @@ export function epicCard(n: number, read: ReadShape, elsewhere: string[][]): { s
   const rest = list ? Math.max(0, ((list + 2 * ELSEWHERE.pad + 2) * CARD_W) / px - pad - (STACK_GAP * (CARD_W - 2 * pad)) / w) : 0
   // contentBox: the band, half an inset, the items' box at the card's inner width, the list's room, an inset and a half below.
   const tall = LANED_BAND + 1.5 * pad + ((CARD_W - 2 * pad) * h) / w + rest
-  return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes, rest }
+  return { size: [CARD_W, tall], header: LANED_BAND / tall, lanes, rest, item }
 }
 
 /**
@@ -400,6 +427,12 @@ export function boldLines(text: string, size: number, room: number): number {
   return lines
 }
 
+/** Whether each word of `text`, set bold at `size` units, is whole on a line `room` units wide, broken at most as boldLines breaks it. */
+function wordsFit(text: string, size: number, room: number): boolean {
+  const fits = (s: string) => emWidth(s) * size <= room
+  return text.split(/\s+/).every(w => fits(w) || w.split(/(?<=-)(?=.)/).every(b => fits(b) || hyphenParts(b, fits).every(fits)))
+}
+
 /**
  * The height in units of a closed item or epic in a product read by width ('folded': its landing and its columns'), drawn
  * `scale` CSS px per unit at the product's landing: what its closed face (render.ts face) needs to name it at its 23
@@ -577,8 +610,7 @@ export function placeWorld(tree: Tree, local: Map<number, LocalLayout>): World {
       // items than lanes (a lone item) keeps their size, centred; the room under them its list of items elsewhere's.
       const b = contentBox(rect[i * 4], rect[i * 4 + 1], rect[i * 4 + 2], rect[i * 4 + 3], headerShare(tree, i))
       b.h -= ((tree.nodes[i].rest ?? 0) * rect[i * 4 + 2]) / CARD_W
-      const [gw, gh] = epicGrid(tree.nodes[i].lanes!, Math.max(1, Math.round((L.h - STACK_GAP) / (CARD_H + STACK_GAP))))
-      const u = Math.min(b.w / gw, b.h / gh)
+      const u = Math.min(b.w / lanesW(tree.nodes[i].lanes!), b.h / L.h)
       content.set([b.x + (b.w - L.w * u) / 2 + x0 * u, b.y + (b.h - L.h * u) / 2 + y0 * u, u, x0, y0, x1, y1, u, u, u], i * PLACE)
     } else if (L.children.every(c => tree.nodes[c].cell && tree.nodes[c].size)) {
       // A product's columns keep their shape: one scale, the largest that fits them with half a gap around, centred

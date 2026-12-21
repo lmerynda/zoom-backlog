@@ -117,6 +117,9 @@ function bandFor(sizes: [number, number][], cells: [number, number][], shape: Ti
   return (units * CARD_W * (1 - 2 * PRODUCT_PAD)) / Math.max(1, w)
 }
 
+/** The card of an epic: a size of its own and its band's share, and, laid open and read by width, its items' lanes and their height (epicCard). */
+type EpicShape = { size: [number, number]; header: number } & Partial<ReturnType<typeof epicCard>>
+
 /** A desktop's clear map, CSS px, that a product's landing fits it whole in at 0.9 (main.ts landing), and the stage's width. */
 export interface DeskArea { w: number; h: number; stageW: number }
 
@@ -280,18 +283,22 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
     const readOf = (title: string, footLines: 0 | 1 | 2, bar: boolean, h: Horizon | 'done') => rowCard(rowCardHeight(title, footLines, bar, scale, widthAt(h)), widthAt(h))
     // With them open (an epic's landing), an epic in a stacked column is as tall as its items wrapped to the map's width
     // (layout.ts epicCard).
-    const shapeOf = (epic: string, h: Horizon, cards: number) => {
-      const n = openKids(epic, h).length, e = openById.get(epic)
+    const shapeOf = (epic: string, h: Horizon, cards: number): EpicShape | null => {
+      const kids = openKids(epic, h), n = kids.length, e = openById.get(epic)
       if (cards > STACK_MAX || !e) return null
       const foot = epicFoot(e, h)
       if (!read) return deskOf(e.title, foot, true, h)
       // Open, it holds the list of its items in other horizons its body draws under its own (render.ts drawElsewhere).
-      if (epics === 'open') return n ? epicCard(n, read, (spreadOf(e) ?? []).filter(s => s.horizon !== h).map(s => openKids(epic, s.horizon).map(k => k.title)).filter(g => g.length)) : null
+      if (epics === 'open') return n ? epicCard(kids.map(k => ({ title: k.title, foot: footWords(k) })), read, (spreadOf(e) ?? []).filter(s => s.horizon !== h).map(s => openKids(epic, s.horizon).map(k => k.title)).filter(g => g.length)) : null
       // Folded, an epic is its name, bar and count; an epic with no items here yet as well ("Share a note by link" at 390
       // was a row card with its summary cut to fill it). A count that says where else the epic is keeps two lines where one
       // at READ_FOOT_PX does not hold it.
       return readOf(e.title, foot && emWidth(foot) * READ_FOOT_PX > (widthAt(h) - 32) * scale ? 2 : 1, true, h)
     }
+    /** What an item's foot says on its closed face (render.ts footLine). */
+    const footWords = (it: Item) => { const d = itemData(it); return [d.blockers ? `blocked by ${d.blockers}` : '', d.foot].filter(Boolean).join(' · ') }
+    /** The card of an item in an epic whose card is `epic`: as tall as an epic read by width lays its items (epicCard). */
+    const insideOf = (epic: EpicShape | null) => (epic?.item ? rowCard(epic.item, CARD_W) : null)
     // Beside them, an item is as tall as its open face at an epic's landing needs (layout.ts besideHeight), its band as
     // tall in units as a row card's.
     const besideOf = (it: Item, cards: number, h: Horizon) => {
@@ -378,19 +385,20 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
         foot: counts[col] ? plural(counts[col], 'epic or item', 'epics and items') : cols[col].kind === 'gap' ? '' : 'Nothing here yet',
       })
       for (const it of own) {
-        addItem(it, itemId(it), horizonNodeId(pid, h), (it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : besideOf(it, counts[col], h)))
-        if (it.kind === 'epic') for (const k of openKids(it.id, h)) addItem(k, itemId(k), itemId(it), null)
+        const epic = it.kind === 'epic' ? shapeOf(it.id, h, counts[col]) : null
+        addItem(it, itemId(it), horizonNodeId(pid, h), it.kind === 'epic' ? epic : besideOf(it, counts[col], h))
+        if (it.kind === 'epic') for (const k of openKids(it.id, h)) addItem(k, itemId(k), itemId(it), insideOf(epic))
       }
       for (const e of visiting) {
-        const kids = openKids(e.id, h), id = epicCopyId(e, h)
-        add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16, ...shapeOf(e.id, h, counts[col]) }, {
+        const kids = openKids(e.id, h), id = epicCopyId(e, h), shape = shapeOf(e.id, h, counts[col])
+        add({ id, parent: horizonNodeId(pid, h), kind: 'epic', header: 0.16, ...shape }, {
           // Named plainly, as the epic: never "· 1 of 3" in a name.
           ...itemData(e), title: e.title, tone: horizonTone(h), horizon: h,
           // It carries its home's bar: the same progress, whichever card of the epic it is. Its foot says what of the epic
           // is here first, and no tally: the epic's progress is its home's to say (spreadFoot).
           progress: tally(kidsOf(e.id)), copyOf: itemId(e), foot: spreadFoot(tally(kidsOf(e.id)), spreadOf(e)!, h, false),
         })
-        for (const k of kids) addItem(k, itemId(k), id, null)
+        for (const k of kids) addItem(k, itemId(k), id, insideOf(shape))
       }
     })
     if (done.length) {
@@ -416,7 +424,7 @@ export function buildBacklog(products: Product[], states: Map<ProductId, Product
       const quotes = it.evidence.map(evidence => ({ evidence, source: sourceTitle.get(evidence.sourceId) ?? evidence.sourceId }))
       return { ...blank, title: it.title, productId: pid, tone: it.status === 'done' ? 'done' : horizonTone(it.horizon), horizon: it.horizon, itemId: it.id, sub: it.status, foot, blockers, progress, spread, summary: summaryText(summaryParts(here, it, standing)), quotes }
     }
-    /** Adds an item or epic; `shape` is an epic's card read by width (epicCard), else null. */
+    /** Adds an item or epic; `shape` is its card where it has a size of its own (epicCard, besideOf), else null. */
     function addItem(it: Item, id: string, parent: string, shape: { size: [number, number]; header: number } | null) {
       add({ id, parent, kind: it.kind, header: 0.16, ...shape }, itemData(it))
       // A link to another product's item is no arrow: Follow blockers names it (ui/follow.ts).

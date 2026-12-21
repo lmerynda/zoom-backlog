@@ -2417,7 +2417,9 @@ export class Renderer {
     // the card's foot (closedShare): 1440 This week drew a 110-letter name at 10.7 px beside 21.4, and 390 Harbor every
     // name at 11.9 for one of 70 letters.
     const most = this.cam.w < NARROW_W && this.data[this.place]?.kind === 'product' ? 4 : 3
-    const long = (s: number) => !fits(s, fit(s, room)) && !fits(s, 3)
+    // In an epic read by width a card is as tall as its name needs (layout.ts epicItems): a name of four lines is no long
+    // one there, so its siblings share its size (390 Sync drew "Retry sends with backoff" at 18 px beside one of 16.6).
+    const long = (s: number) => !fits(s, fit(s, room)) && !fits(s, 3) && !(over != null && this.tree.nodes[this.tree.parent[i]]?.lanes)
     // Over its foot where it fits there; a long name as above (all the card where its foot leaves it one line); else in all
     // the card, three lines at most below 11 px.
     const lines = (s: number) => {

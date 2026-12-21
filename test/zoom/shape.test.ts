@@ -79,13 +79,16 @@ describe('a product read by width', () => {
   })
 })
 
+/** So many items of one-letter names. */
+const named = (n: number) => Array.from({ length: n }, () => ({ title: 'x', foot: '' }))
+
 describe('an epic in a product read by width (council round nine K3)', () => {
   const EPIC = [item('e', { kind: 'epic', rank: 0 }), ...['x', 'y', 'z'].map((id, k) => item(id, { parentId: 'e', rank: k + 1 })), item('w', { rank: 9 })]
   const build = (read: Parameters<typeof buildBacklog>[3]) => { const st = state(EPIC); return buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', read, null, 'open', !!read, { has: () => true }) }
   it('lays its items in lanes of base cards: one on a 320 phone, two on a 390 phone and at 200%, three from 510 px', () => {
     for (const [width, across] of [[0, 1], [320, 1], [339, 1], [340, 2], [390, 2], [464, 2], [509, 2], [510, 3], [2000, 3]]) {
       const bl = build({ width, across: 2 }), e = bl.tree.byId.get('i:p:e')!, n = bl.tree.nodes[e], rows = Math.ceil(3 / across)
-      expect(n.size).toEqual(epicCard(3, { width, across: 2 }, []).size)
+      expect(n.size).toEqual(epicCard(named(3), { width, across: 2 }, []).size)
       expect(n.lanes).toBe(across)
       // Its items' rows and gaps down, at the card's inner width as many items and gaps across as it takes.
       expect(n.size![1]).toBeCloseTo(LANED_BAND + 1.5 * PAD * CARD_W + (CARD_W * (1 - 2 * PAD) * (rows * CARD_H + (rows + 1) * STACK_GAP)) / (across * 240 + (across + 1) * STACK_GAP), 6)
@@ -98,21 +101,46 @@ describe('an epic in a product read by width (council round nine K3)', () => {
       expect(bl.tree.nodes[week].size![1]).toBeCloseTo(80 + 2 * 14 + n.size![1] + 22 + w.size![1], 6)
     }
   })
+  it('names each at 16 px or more on a 390, a 375 and a 360 phone: whole words, in no more room than its card has', () => {
+    const names = ['Prefix matching in search', 'Recent notes on the empty search screen', 'Highlight the hit inside the note', 'Internationalisierungsunterstützung', 'Persist the unsent edit queue to disk', 'Überprüfung der Größenänderung für Straßenschilder', '同期の競合を端末ごとに解決して利用者に知らせる', 'A', '']
+    // Alone and each beside the longest, so that neither one's room is the other's by chance.
+    const sets = [...names.map(n => [n]), ...names.map(n => [n, names[1]]), names]
+    for (const width of [390, 375, 360]) for (const set of sets) {
+      const st = state([item('e', { kind: 'epic', rank: 0 }), ...set.map((title, k) => item(`k${k}`, { title, parentId: 'e', rank: k + 1, evidence: [{ sourceId: 's', from: 1, to: 1, quote: 'q' }] }))])
+      const bl = buildBacklog([st.product], new Map([['p', st]]), '2026-11-29', { width, across: 2 }, null, 'open', true, { has: () => true })
+      const lanes = bl.tree.nodes[bl.tree.byId.get('i:p:e')!].lanes!
+      // CSS px a unit of an item draws at at the epic's landing, and its name's units at 16 px (never under a card's 23 x 0.72).
+      const k = (width * PRODUCT_FILL * (1 - 2 * PAD)) / (lanes * CARD_W + (lanes + 1) * STACK_GAP), size = Math.max(16 / k, 23 * 0.72), room = CARD_W - 32 - size * 1.45
+      set.forEach((title, n) => {
+        const h = bl.tree.nodes[bl.tree.byId.get(`i:p:k${n}`)!].size?.[1] ?? CARD_H
+        expect(14 + boldLines(title, size, room) * size * 1.2 + 4 + 15.5 * 1.2 + 8, `${width} "${title}" in ${set.length}`).toBeLessThanOrEqual(h)
+      })
+    }
+    // Beside another one a name takes four lines at most: longer ones are one under another, and shorter ones two across, as tall as they need.
+    const lanesOf = (titles: string[], width: number) => epicCard(titles.map(title => ({ title, foot: '2 quotes' })), { width, across: 2 }, []).lanes
+    for (const width of [390, 375, 360]) {
+      expect(lanesOf(['Roll out refund flow', 'Pilot tokens'], width)).toBe(2)
+      expect(lanesOf([names[4], 'Pilot tokens'], width)).toBe(2)
+      expect(lanesOf([`${names[1]} before anything is typed`, 'Pilot tokens'], width)).toBe(1)
+    }
+    // Five lines on a 360 phone, four on a 390 one.
+    expect([390, 360].map(width => lanesOf([names[1], 'Pilot tokens'], width))).toEqual([2, 1])
+  })
   it('more across where the map has room for them (a tablet held upright), never more than it has items or two', () => {
-    expect(epicCard(3, { width: 700, across: 2 }, []).size[1]).toBeLessThan(epicCard(3, { width: 390, across: 2 }, []).size[1])
-    expect(epicCard(3, { width: 900, across: 2 }, [])).toEqual(epicCard(3, { width: 540, across: 2 }, []))
+    expect(epicCard(named(3), { width: 700, across: 2 }, []).size[1]).toBeLessThan(epicCard(named(3), { width: 390, across: 2 }, []).size[1])
+    expect(epicCard(named(3), { width: 900, across: 2 }, [])).toEqual(epicCard(named(3), { width: 540, across: 2 }, []))
     // An epic of one item is never taller than one of two (Neon round ten: 202.8 units to 128.5); an empty one a row's room.
     // At 320 (one lane) a second item is a second row.
-    expect(epicCard(1, { width: 320, across: 2 }, []).size[1]).toBeLessThan(epicCard(2, { width: 320, across: 2 }, []).size[1])
+    expect(epicCard(named(1), { width: 320, across: 2 }, []).size[1]).toBeLessThan(epicCard(named(2), { width: 320, across: 2 }, []).size[1])
     for (const width of [390, 464, 2000]) {
-      expect(epicCard(1, { width, across: 2 }, [])).toEqual(epicCard(2, { width, across: 2 }, []))
-      expect(epicCard(0, { width, across: 2 }, [])).toEqual(epicCard(1, { width, across: 2 }, []))
+      expect(epicCard(named(1), { width, across: 2 }, [])).toEqual(epicCard(named(2), { width, across: 2 }, []))
+      expect(epicCard([], { width, across: 2 }, [])).toEqual(epicCard(named(1), { width, across: 2 }, []))
     }
     // At a product's landing an epic costs its band and its items' rows: 1 item at 390 134 units (202.8 before), 2 items
     // 134 (128.5), 5 items 271 (267); at 320 one lane, 2 items 337.
-    expect(epicCard(1, { width: 390, across: 2 }, []).size[1]).toBeLessThan(140)
-    expect(epicCard(5, { width: 390, across: 2 }, []).size[1]).toBeLessThan(275)
-    expect(epicCard(2, { width: 320, across: 2 }, []).size[1]).toBeLessThan(340)
+    expect(epicCard(named(1), { width: 390, across: 2 }, []).size[1]).toBeLessThan(140)
+    expect(epicCard(named(5), { width: 390, across: 2 }, []).size[1]).toBeLessThan(275)
+    expect(epicCard(named(2), { width: 320, across: 2 }, []).size[1]).toBeLessThan(340)
     expect(stackedSize(1, [], 80, CARD_W)).toEqual(stackSize(1, 1, 80))
     expect(stackedSize(2, [ROW_H, 300, ROW_H], 80, CARD_W)[1]).toBe(80 + 28 + 300 + 22 + ROW_H)
   })
@@ -195,8 +223,8 @@ describe('an open epic keeps the room for its items in other horizons (Astra 6.3
   it('an epic all in its own horizon keeps no room: its card is as it was', () => {
     const own = SPREAD.filter(i => !i.id.startsWith('m')), bl = build(own, { width: 390, across: 2 }), n = bl.tree.nodes[bl.tree.byId.get('i:p:e')!]
     expect(n.rest).toBe(0)
-    expect(n.size).toEqual(epicCard(3, { width: 390, across: 2 }, []).size)
-    expect(epicCard(3, { width: 390, across: 2 }, [['Roll out refund flow']]).size[1]).toBeGreaterThan(n.size![1])
+    expect(n.size).toEqual(epicCard(named(3), { width: 390, across: 2 }, []).size)
+    expect(epicCard(named(3), { width: 390, across: 2 }, [['Roll out refund flow']]).size[1]).toBeGreaterThan(n.size![1])
   })
   it('the list grows with its horizons, its items and its names\' lines, and sits two across where the body has the room', () => {
     const one = elsewhereHeight([['A']], 16, 366), two = elsewhereHeight([['A', 'B']], 16, 366), groups = elsewhereHeight([['A'], ['B']], 16, 366)

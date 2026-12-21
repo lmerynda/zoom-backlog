@@ -6017,15 +6017,19 @@ const saysShare = (id, foot) => {
     // F2: a phone's epic landing reads its items as large as its column landing does, 16 px or more (13.6 at 390 and 11.2 at
     // 320 before), keeps the epic's count whole in its band ("0 of 3 done · 1 elsewhere" was gone at 320) and every item's
     // foot ("2 quotes", "blocked by 1"); a side item beside it shows its open face, never a large box with one small line.
+    // At 375 and 360 as well, and 16 px is 16 (Search at 390 drew one name at 15.9, 375 15.2, 360 every name at 13).
+    const wide = (width, height) => [{ width, height }, { touch: true }, `phone ${width}`]
     for (const [[vp, opt, name], q, items] of [
       [phone390, '?in=i:harbor:e-sync', ['i:harbor:sync-queue', 'i:harbor:sync-retry']], [phone320, '?in=i:harbor:e-sync', ['i:harbor:sync-queue', 'i:harbor:sync-retry']],
       [phone390, '?in=i:harbor:e-search', ['i:harbor:search-prefix', 'i:harbor:search-recent', 'i:harbor:search-highlight']], [phone320, '?in=i:harbor:e-search', ['i:harbor:search-prefix', 'i:harbor:search-recent']],
+      [wide(375, 812), '?in=i:harbor:e-sync', ['i:harbor:sync-queue', 'i:harbor:sync-retry']], [wide(360, 740), '?in=i:harbor:e-sync', ['i:harbor:sync-queue', 'i:harbor:sync-retry']],
+      [wide(375, 812), '?in=i:harbor:e-search', ['i:harbor:search-prefix', 'i:harbor:search-recent']], [wide(360, 740), '?in=i:harbor:e-search', ['i:harbor:search-prefix', 'i:harbor:search-recent']],
     ]) {
       const p = await open10(vp, q, opt)
       const v = await faces10(p), epic = q.slice(4), bad = []
       for (const id of items) {
         const c = v.cards.find(k => k.id === id)
-        if (!c?.title || c.title.px < 16 - 0.05) bad.push(`${c ? one10(c) : id} under 16 px`)
+        if (!c?.title || c.title.px < 16) bad.push(`${c ? one10(c) : id} under 16 px`)
         const foot = c?.feet.map(f => f.text.replace(/^·\s+/, '')).join(' · ') ?? ''
         // A card the map's foot cuts (320's second, one across) has its foot below it.
         if (c?.whole && !/\d+ quotes?|blocked by \d+/.test(foot)) bad.push(`${id} without its foot`)
@@ -6034,10 +6038,11 @@ const saysShare = (id, foot) => {
       const count = v.words.find(w => w.id === epic && w.role === 'hfoot'), title = v.words.find(w => w.id === epic && w.role === 'htitle')
       if (!count || !/^0 of 3 done( · (This week|This month|Q[1-4] \d{4}|Later) \d+)*$/.test(count.text.replace(/\n/g, ' · '))) bad.push(`band count "${count?.text}"`)
       const names = v.cards.filter(c => c.title && items.includes(c.id)).map(c => c.title.px)
+      if (Math.max(...names) - Math.min(...names) > 0.1) bad.push(`its items named at ${names.map(px => px.toFixed(1)).join(' and ')} px`)
       if (title && names.some(px => title.px < 1.15 * px - 0.05)) bad.push(`band name ${title.px.toFixed(1)} not over its items' ${Math.max(...names).toFixed(1)}`)
       const sides = v.cards.filter(c => c.seen[2] > 0 && c.seen[3] > 0 && !items.includes(c.id) && c.box[2] > 0.8 * v.W && c.box[3] > 120 && c.title && !c.otitle)
       bad.push(...sides.map(c => `${one10(c)} a large closed box`))
-      check(`R10 F2 ${name} ${q}: the epic's items named at 16 px or more with their feet, its count whole, side items open`, bad.length === 0, bad.slice(0, 5).join(' | '))
+      check(`R10 F2 ${name} ${q}: the epic's items named at one size of 16 px or more with their feet, its count whole, side items open`, bad.length === 0, bad.slice(0, 5).join(' | '))
       await shot10(p, `F2-${name}-${q}`)
       await p.context().close()
     }

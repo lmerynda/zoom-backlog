@@ -514,8 +514,9 @@ never wider than the map. On a map that reads products by width (a phone, 200%: 
 product, a column and an epic, is across 0.94 of the clear width, top first, so never smaller than the
 landing above it; the product itself lands on its leading window, This week and as many columns after it as read
 there (two on a phone, more at 200%: `leadWidth` in `src/main.ts`, `leadSpan` in `src/zoom/timeline.ts`), the rest of
-the timeline past the right edge, one swipe a column on; an epic there wraps its items to the map's width, two across on every phone and at 200%
-(`epicCard`), so it is never wider than the map, and a card holding the place is drawn open round it. A zoom gesture
+the timeline past the right edge, one swipe a column on; an epic there wraps its items to the map's width, two across on a phone and
+at 200% where that names every one of them at 16 px or more in four lines, else one under another, each as tall as its
+name needs (`epicItems`), so it is never wider than the map, and a card holding the place is drawn open round it. A zoom gesture
 there (a pinch, the wheel, + and -) comes to rest on the nearest landing in zoom: the portfolio's fit, the product's,
 or the column, epic or item under it, never half-way (`restRung`); a landing taller than the map keeps the gesture's
 spot. The layout changes only then or on a go-to, never mid-gesture; a drag never changes the zoom, the place or the
