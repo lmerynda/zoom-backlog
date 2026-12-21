@@ -210,7 +210,7 @@ class LookUpTest(unittest.TestCase):
 
     def test_what_a_link_holds_besides_the_place_is_not_repeated(self) -> None:
         secret = "s3cret"
-        for link in (f"{PAGE}?{self.of}&token={secret}&product={self.board}", f"http://me:{secret}@127.0.0.1:5476/apps/zoom-backlog?{self.of}&product={self.board}", f"{PAGE}?{self.of}&token={secret}", f"{PAGE}?{self.of}&product={self.board}&item=it-feed01#{secret}"):
+        for link in (f"{PAGE}?{self.of}&token={secret}&product={self.board}", f"{PAGE}?{self.of}&token={secret}", f"{PAGE}?{self.of}&product={self.board}&item=it-feed01#{secret}"):
             with self.subTest(link):
                 said = self.ask(link)
                 self.assertIn(self.backlog.url, said)
@@ -237,9 +237,10 @@ class LookUpTest(unittest.TestCase):
 
     def test_every_form_of_the_link_is_read_and_says_where_from(self) -> None:
         rest = f"/apps/zoom-backlog?{self.of}&product={self.board}"
-        for link in (rest, f"{self.git_bash()}{rest}", f"https://crew.example{rest}", f"http://[::1]:5476{rest}"):
+        for link in (rest, f"{self.git_bash()}{rest}", f"https://crew.example{rest}", f"http://[::1]:5476{rest}", f"HTTP://my_pc-2:65535{rest}", f"http://192.168.1.20{rest}", f"https://xn--d-jga.example.{rest}"):
             with self.subTest(link):
                 said = self.ask(link)
+                self.assertIn(f"End with this link: {link.removesuffix(rest).replace('HTTP:', 'http:') if '://' in link else ''}/apps/zoom-backlog?product=", said)
                 self.assertEqual(said.splitlines()[0], f"Read on this computer, from the server this computer's dashboard follows ({self.backlog.url}).")
                 self.assertIn("# Price board", said)
 
@@ -261,6 +262,19 @@ class LookUpTest(unittest.TestCase):
                 self.assertIn("ask the person for the link", said)
                 self.assertEqual(re.findall(r"[.!?](?=\s|$)", said), ["."], said)
                 self.assertNotIn("DEMO_1", said)
+
+    def test_only_a_machine_and_a_port_stand_where_the_dashboards_address_does(self) -> None:
+        rest = f"/apps/zoom-backlog?{self.of}&product={self.board}"
+        for origin in (
+            "token=DEMO_1", "me:DEMO_1@127.0.0.1:5476", "DEMO_1@crew.example", "ghp_DEMO_1DEMO_1DEMO_1DEMO_1DEMO_1DEMO_1", "x.example;DEMO_1", "DEMO_1,x.example", "DEMO_1%20x", "x.example:", "x.example:+80",
+            "x.example:65536", "x.example:٣", ".", "-DEMO_1", "x..DEMO_1", "[DEMO_1]", "[::1%25DEMO_1]", "[::1]DEMO_1", "x" * 64, "DEMO_1ł", "",
+        ):
+            for more in ([], ["--source", self.source], ["--find", "feed"]):
+                with self.subTest(origin, more=more):
+                    said = self.ask(f"http://{origin}{rest}", *more, refused=True)
+                    self.assertEqual(len(said.splitlines()), 1, said)
+                    self.assertIn("ask the person for the link", said)
+                    self.assertNotIn("DEMO_1", said)
 
     def test_words_it_does_not_know_are_refused_without_repeating_them(self) -> None:
         for words in (("--password=DEMO_1",), (self.page, "--token", "DEMO_1"), (self.page, "DEMO_1"), ("Price board", "--source", "x", "--from", "DEMO_1"), ("Price board", "--source", "token=DEMO_1"), ("DEMO_1",), ("Price board", "--items", "DEMO_1"), (self.page, "--server", "DEMO_1")):

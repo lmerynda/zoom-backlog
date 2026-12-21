@@ -26,6 +26,7 @@ import re
 import sys
 from dataclasses import dataclass
 from datetime import date, datetime
+from ipaddress import IPv6Address
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -40,6 +41,8 @@ from settings import Damaged, read_url, server_id  # noqa: E402
 PAGE = "/apps/zoom-backlog"
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,199}")
 SERVER_ID = re.compile(r"[0-9a-f]{8}")
+LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?"
+MACHINE = re.compile(rf"(?=.{{1,254}}$)({LABEL}(?:\.{LABEL})*\.?|\[([0-9A-Fa-f:.]+)\])(?::[0-9]{{1,5}})?")
 ROOM = 28_000  # characters of one answer; a shell tool cuts longer ones off in the middle
 DECISIONS = 20
 HORIZONS = {"week": "This week", "month": "This month", "later": "Later"}
@@ -140,7 +143,7 @@ def read_link(about: str) -> tuple[str, dict[str, str]] | None:
         asked = parse_qs(link.query, keep_blank_values=True)
     except ValueError:
         raise Stop(NO_LINK) from None
-    full = link.scheme in ("http", "https") and bool(link.netloc)
+    full = link.scheme in ("http", "https") and is_machine(link.netloc)
     if len(link.scheme) == 1 and not link.netloc and link.path.endswith(PAGE):
         # Git Bash puts its own folder before a short link that it hands to a Windows program.
         ours = (Path(f"{link.scheme}:{link.path.removesuffix(PAGE)}/") / "usr" / "bin" / "msys-2.0.dll").is_file()
@@ -154,8 +157,19 @@ def read_link(about: str) -> tuple[str, dict[str, str]] | None:
     of = asked.get("server", [])
     if len(of) != 1 or not SERVER_ID.fullmatch(of[0]):
         raise Stop("This link does not say which Zoom Backlog server it is of (server=…), so ask the person for the link again, as the page's address has it.")
-    origin = f"{link.scheme}://{link.netloc.rpartition('@')[2]}" if full else ""
+    origin = f"{link.scheme}://{link.netloc}" if full else ""
     return origin, {**{name: ids[0] for name, ids in place.items()}, "server": of[0]}
+
+
+def is_machine(authority: str) -> bool:
+    """Whether a link's ``authority`` is a machine's name or address, a port after it or not: all of it that an answer repeats."""
+    found = MACHINE.fullmatch(authority)
+    if not found or clean(found[1]) != found[1]:
+        return False
+    try:
+        return found[2] is None or bool(IPv6Address(found[2]))
+    except ValueError:
+        return False
 
 
 NO_LINK = f"This is not a link to the Zoom Backlog page ({PAGE}), so ask the person for the link, or run the command with the product's name."
