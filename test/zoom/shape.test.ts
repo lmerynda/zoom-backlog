@@ -2,8 +2,9 @@
 // keep their names readable when the product is fitted by width; a wide desktop keeps its landscape rows.
 import { describe, expect, it } from 'vitest'
 import type { Item, ProductState } from '../../src/core/types.ts'
+import { TYPE } from '../../src/fonts.ts'
 import { buildBacklog, PORTFOLIO_HEADER } from '../../src/model.ts'
-import { cardSize, CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readShape, ROW_H, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, BREAK_LETTERS, FOLDED_ONE, hyphenParts, rowCardHeight, ELSEWHERE, elsewhereCols, elsewhereHeight, placeCells, READ_NAME_PX } from '../../src/zoom/layout.ts'
+import { cardSize, CARD_H, CARD_NAME_PX, CARD_NAME_UNITS, CARD_W, COLUMN_GAP, COLUMN_NAME_PX, COLUMN_NAME_UNITS, gridPlace, headerShare, layoutJobs, openScale, placeWorld, PRODUCT_FILL, PRODUCT_PAD, READ_BAND_PX, readShape, ROW_H, LANED_BAND, epicCard, PAD, stackedSize, stackSize, STACK_GAP, type LocalLayout, besideHeight, boldLines, BREAK_LETTERS, FOLDED_ONE, hyphenParts, rowCardHeight, ELSEWHERE, elsewhereCols, elsewhereHeight, placeCells, PLACE_NAME_PX } from '../../src/zoom/layout.ts'
 
 /** The scale a product's columns draw at when it is fitted to `width` px of map (main.ts landing, by width). */
 const scaleAt = (sizes: [number, number][], cells: [number, number][], width: number) => (width * PRODUCT_FILL * (1 - 2 * PRODUCT_PAD)) / (gridPlace(cells, sizes, COLUMN_GAP).w - COLUMN_GAP)
@@ -207,7 +208,8 @@ describe('an open epic keeps the room for its items in other horizons (Astra 6.3
       const kids = ['i:p:x', 'i:p:y', 'i:p:z'].map(id => rectOf(bl, w, id)), under = Math.max(...kids.map(r => r[1] + r[3]))
       // drawElsewhere's area: from ELSEWHERE.pad under the items to ELSEWHERE.pad over the card's foot.
       const room = (e[1] + e[3] - under) * s - 2 * ELSEWHERE.pad
-      const list = elsewhereHeight([['Roll out refund flow', 'Build currency conversion']], READ_NAME_PX, px)
+      // Its rows are named as large as the epic's own items are: 18.5 px at 320, 18 at 390, 20 at 200%.
+      const list = elsewhereHeight([['Roll out refund flow', 'Build currency conversion']], Math.min(TYPE.name, Math.max(PLACE_NAME_PX, (23 * kids[0][2] * s) / CARD_W)), px)
       expect(room).toBeGreaterThanOrEqual(list)
       // No more than a little over it: the card leaves no tall empty stretch.
       expect(room - list).toBeLessThan(4)

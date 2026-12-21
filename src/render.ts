@@ -9,7 +9,7 @@
 import { BitmapFont, BitmapText, Cache, Container, Graphics, Rectangle, Sprite, Texture, type AbstractBitmapFont, type Application } from 'pixi.js'
 import type { Camera } from './zoom/camera.ts'
 import { chipLabel, chipSpot, clearOfRects, DOCK_GAP, dockSpot, clipPolyline, dashSegments, EdgeRouter, leaderPath, offSides, onSide, pathCrosses, strayLink, stubLabel, trimToChip, untilRect, wholeWords } from './zoom/edges.ts'
-import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, ELSEWHERE, elsewhereCols, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, READ_FOOT_PX, type World, WIDE_MAP_PX } from './zoom/layout.ts'
+import { AXIS_STRIP, CARD_H, CARD_W, cardSize, COLUMN_GAP, ELSEWHERE, elsewhereCols, GUTTER, headerShare, hyphenParts, laned, PLACE, openScale, PLACE_NAME_PX, READ_FOOT_PX, type World, WIDE_MAP_PX } from './zoom/layout.ts'
 import { aggregateEdges, type Tree } from './zoom/tree.ts'
 import { BAND_SHOWN_PX, CHIP_ROOM, clearAreas, type ClosedName, COLUMN_FILLS, findPlace, narrowLinks, pannedPlace, type PannedKinds, type Rect, sharedName } from './zoom/logic.ts'
 import { kernings } from './kerning.ts'
@@ -173,11 +173,6 @@ const STUCK_PX_MIN = 16, STUCK_PX_MAX = 18
  * (1920 Done: a 310 px slab said "Done" at 13 px).
  */
 const STRIP_PX_MAX = 22
-/**
- * A card inside the place names itself this large (CSS px) where its card holds that over its foot, past its 23 units:
- * a phone's epic landing reads its items as its column landing does (19.7 px there, 13.6 at the epic's before).
- */
-const PLACE_NAME_PX = 18
 /** The name size a card in a column of a desktop product at its landing tries first, CSS px (nameFit). */
 const ROW_NAME_PX = 13
 /** An epic read by width names itself over its count in its band (header): the count at its name over this, and units of slack. */

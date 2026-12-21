@@ -176,6 +176,16 @@ export default async function (t) {
     await t.shot(page, `r6-visual-${size}-epic`)
     await page.context().close()
   }
+  // On a phone too: the card keeps the room its list needs at the size its own items are named at (18 px, listed at 15).
+  for (const ep of ['i:atlas-identity:it-iden-e1', 'i:atlas-payments:it-paym-e1', 'i:atlas-partner-api:it-part-e1']) {
+    const page = await t.open('p390', `?in=${ep}`)
+    const w = await page.evaluate(() => {
+      const ws = window.__zbText().filter(w => w.alpha > 0.5), kids = window.__zb.children(window.__zb.here().at(-1)).map(k => k.id)
+      return { own: ws.filter(w => ['title', 'otitle'].includes(w.role) && kids.includes(w.id)).map(w => w.px), listed: ws.filter(w => w.role === 'ename').map(w => w.px) }
+    })
+    t.check(`r6-visual p390 ${ep}: its commitments in other horizons are named as large as its own`, w.own.length > 0 && w.listed.length > 0 && Math.min(...w.listed) >= Math.min(...w.own) - 0.1, JSON.stringify(w))
+    await page.context().close()
+  }
 
   // ---- An epic's landing draws no words over one another: its list of commitments in other horizons stays clear of the
   // next horizon's heading (Astra 6.3 review 6: 390 Payments drew Later over "Build currency conversion", 23 x 14 px).
