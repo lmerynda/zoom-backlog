@@ -107,12 +107,27 @@ class LookUpTest(unittest.TestCase):
                 self.assertIn("Waits for grooming: 1 new, Review (2 lines)", said)
                 self.assertIn("- this week: Players read the board [it-board1] — HELD UP by A live feed", said)
 
+    def test_a_link_opens_exactly_what_it_names(self) -> None:
+        everything = self.product("All", "Everything at once.")
+        self.assertEqual(everything, "all")
+        said = self.ask(f"{self.page}&product=all")
+        self.assertIn("# All (product id all)", said)
+        self.assertNotIn("# Every product", said)
+        self.assertIn("# Every product (", self.ask("all"))
+        for near in ("board", "price-boar", "price"):  # as a name each would find a product, or several
+            with self.subTest(near):
+                said = self.ask(f"{self.page}&product={near}", refused=True)
+                self.assertEqual(said, "The product, item or source of this link is not on the server any more, so tell the person that, and stop.\n")
+        for more in ("&item=it-none", "&source=src-none"):
+            with self.subTest(more):
+                self.assertEqual(self.ask(f"{self.page}&product={self.board}{more}", refused=True), said)
+
     def test_a_name_finds_its_product_and_a_doubt_is_asked_about(self) -> None:
         self.assertIn("# Price alerts (product id", self.ask("price ALERTS"))
         self.assertIn("# Price alerts (product id", self.ask("alerts"))
         self.assertIn("More than one product fits. These fit: Price board", self.ask("price", refused=True))
         self.assertIn("There is no product of that name. The products: Price board", self.ask("żółw", refused=True))
-        self.assertIn("Price board has no such item.", self.ask(f"{PAGE}?{self.of}&product={self.board}&item=it-none", refused=True))
+        self.assertIn("Price board has no such item.", self.ask("Price board", "--items", "it-none", refused=True))
 
     def test_words_are_found_in_items_and_in_meetings(self) -> None:
         said = self.ask("--find", "FEED live")
@@ -213,9 +228,16 @@ class LookUpTest(unittest.TestCase):
         self.assertRegex(marked, rf"^{self.board}-\d{{8}}-\d{{4}}-cd3b642b8$")  # as markOf in ui/src/chat.ts has it
         self.assertRegex(re.search(run, self.ask(link))[1], rf"^{self.board}-\d{{8}}-\d{{4}}$")
 
+    def git_bash(self) -> str:
+        """The folder Git Bash puts before a path that it hands to a Windows program."""
+        root = self.folder / "Git Ünï"
+        (root / "usr" / "bin").mkdir(parents=True, exist_ok=True)
+        (root / "usr" / "bin" / "msys-2.0.dll").touch()
+        return root.as_posix()
+
     def test_every_form_of_the_link_is_read_and_says_where_from(self) -> None:
         rest = f"/apps/zoom-backlog?{self.of}&product={self.board}"
-        for link in (rest, "C:" + f"/Program Files/Git{rest}", f"https://crew.example{rest}", f"http://[::1]:5476{rest}", f"/apps/zoom-backlog/?{self.of}&product={self.board}"):
+        for link in (rest, f"{self.git_bash()}{rest}", f"https://crew.example{rest}", f"http://[::1]:5476{rest}"):
             with self.subTest(link):
                 said = self.ask(link)
                 self.assertEqual(said.splitlines()[0], f"Read on this computer, from the server this computer's dashboard follows ({self.backlog.url}).")
@@ -225,16 +247,19 @@ class LookUpTest(unittest.TestCase):
         secret = "token=DEMO_1"
         ids = (
             "?product=", "?product=a&product=b", "?item=it-feed01", f"?product={self.board}&item=", "?product=%00", "?product=--help", "?product=" + "x" * 30_000,
-            f"?product={secret}", f"?product={self.board}&source=../x", f"?product={self.board}&item=it-a&item=it-b",
+            f"?product={self.board}&item=it-feed01&source={self.source}", f"?product={secret}", f"?product={self.board}&source=../x", f"?product={self.board}&item=it-a&item=it-b",
         )
         for link in (
             *(f"{PAGE}{one}" for one in ids), f"http://x.example/nonsense/apps/zoom-backlog?{secret}", f"nonsense/apps/zoom-backlog?{secret}", f"/apps/zoom-backlog/{secret}",
+            f"/apps/zoom-backlog/?{self.of}&product={self.board}", f"/apps/zoom-backlog///?{self.of}", f"//apps/zoom-backlog?{self.of}", f"/apps//zoom-backlog?{self.of}", f"http://x.example//apps/zoom-backlog?{self.of}",
+            "C:" + f"/NotGit/foo/apps/zoom-backlog?{self.of}", f"{self.folder.as_posix()}/apps/zoom-backlog?{self.of}", f"{self.git_bash()}/more/apps/zoom-backlog?{self.of}", f"file:///apps/zoom-backlog?{self.of}",
             f"/apps/other?{secret}", f"http://x.example:{secret}/apps/zoom-backlog", f"http://[{secret}/apps/zoom-backlog", f"//x.example/apps/zoom-backlog?{secret}", f"ftp://x.example/apps/zoom-backlog?{secret}",
         ):
             with self.subTest(link[:90]):
                 said = self.ask(link, refused=True)
                 self.assertEqual(len(said.splitlines()), 1, said)
-                self.assertIn("Ask the person for the link", said)
+                self.assertIn("ask the person for the link", said)
+                self.assertEqual(re.findall(r"[.!?](?=\s|$)", said), ["."], said)
                 self.assertNotIn("DEMO_1", said)
 
     def test_words_it_does_not_know_are_refused_without_repeating_them(self) -> None:

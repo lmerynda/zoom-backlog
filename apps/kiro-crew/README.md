@@ -128,7 +128,9 @@ server, and one that does not say of which, before it reads anything. Without a 
 and every answer begins with its address.
 
 The command only reads: a `config.json` it cannot use stays as it is. It takes the page's link in full, short, or as the
-path Git Bash makes of it, does not compare the host name (the dashboard may be open under another one), and says first
+path Git Bash makes of it (its own folder in front, no other), and opens exactly what the link names, by its id; a search
+by name and `all` are for words that are no link. A link that is not the page's own, or names two things, is refused in one
+sentence. It does not compare the host name (the dashboard may be open under another one), and says first
 that it read this computer's data. It prints the material word for word, because evidence quotes it exactly, but of what
 it was asked it repeats only the ids of things. A request for the agent names the view, the thing that is open and its server
 (`thingAt` in `thing.ts`), never a search, a filter or anything else in the address.

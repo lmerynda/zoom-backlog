@@ -87,21 +87,28 @@ def answer(asked: argparse.Namespace) -> str:
     origin, place = link or ("", {})
     server = BacklogServer(the_server(place.get("server")))
     page = Page(origin, server_id(server.base))
-    return f"Read on this computer, from the server this computer's dashboard follows ({server.base}).\n{read(asked, link is not None, place, server, page)}"
+    try:
+        said = read(asked, link is not None, place, server, page)
+    except ApiError as error:
+        if link and error.code == "not_found" and not asked.source:
+            raise Stop(GONE) from None
+        raise
+    return f"Read on this computer, from the server this computer's dashboard follows ({server.base}).\n{said}"
 
 
 def read(asked: argparse.Namespace, linked: bool, place: dict[str, str], server: BacklogServer, page: Page) -> str:
     if asked.find:
         return find(server, asked.find, page)
-    wanted = place.get("product") if linked else asked.about.strip()
-    if not wanted or wanted.lower() == "all":
+    if "product" not in place if linked else asked.about.strip().lower() in ("", "all"):
         return with_rules(overview(server, page))
-    product = pick(server.get(), wanted)
+    product = place["product"] if linked else pick(server.get(), asked.about.strip())
     if asked.source:
         if not ID.fullmatch(asked.source):
             raise Stop("That is not the id of a source. The ids stand in what this command prints for the product.")
         return numbered(server.get(product, "sources", asked.source), asked.start, ROOM, page.to(product=product))
     state = server.get(product)
+    if "item" in place and not any(one["id"] == place["item"] for one in state["items"]):
+        raise Stop(GONE)
     if asked.items:
         return "\n".join(json.dumps(whole(state, one), ensure_ascii=False) for one in asked.items)
     if "item" in place:
@@ -133,16 +140,17 @@ def read_link(about: str) -> tuple[str, dict[str, str]] | None:
         asked = parse_qs(link.query, keep_blank_values=True)
     except ValueError:
         raise Stop(NO_LINK) from None
-    path, full = link.path, link.scheme in ("http", "https") and bool(link.netloc)
-    if len(link.scheme) == 1 and not link.netloc:  # Git Bash puts its own folder, on a drive, before a short link
-        path = re.sub(r"^/.*(?=/apps/)", "", path)
-    elif not full and (link.scheme or link.netloc):
-        raise Stop(NO_LINK)
-    if path.rstrip("/") != PAGE:
+    full = link.scheme in ("http", "https") and bool(link.netloc)
+    if len(link.scheme) == 1 and not link.netloc and link.path.endswith(PAGE):
+        # Git Bash puts its own folder before a short link that it hands to a Windows program.
+        ours = (Path(f"{link.scheme}:{link.path.removesuffix(PAGE)}/") / "usr" / "bin" / "msys-2.0.dll").is_file()
+    else:
+        ours = link.path == PAGE and (full or not (link.scheme or link.netloc or about.startswith("//")))
+    if not ours:
         raise Stop(NO_LINK)
     place = {name: asked[name] for name in ("product", "item", "source") if name in asked}
-    if any(len(ids) > 1 or not ID.fullmatch(ids[0]) for ids in place.values()) or (place and "product" not in place):
-        raise Stop("This link names no product, item or source the way the page does: an id is missing, there twice or not an id. Ask the person for the link again.")
+    if any(len(ids) > 1 or not ID.fullmatch(ids[0]) for ids in place.values()) or (place and "product" not in place) or {"item", "source"} <= set(place):
+        raise Stop("This link does not name one product, item or source the way the page does, so ask the person for the link again.")
     of = asked.get("server", [])
     if len(of) != 1 or not SERVER_ID.fullmatch(of[0]):
         raise Stop("This link does not say which Zoom Backlog server it is of (server=…), so ask the person for the link again, as the page's address has it.")
@@ -150,7 +158,8 @@ def read_link(about: str) -> tuple[str, dict[str, str]] | None:
     return origin, {**{name: ids[0] for name, ids in place.items()}, "server": of[0]}
 
 
-NO_LINK = f"This is not a link to the Zoom Backlog page ({PAGE}). Ask the person for the link, or run the command with the product's name."
+NO_LINK = f"This is not a link to the Zoom Backlog page ({PAGE}), so ask the person for the link, or run the command with the product's name."
+GONE = "The product, item or source of this link is not on the server any more, so tell the person that, and stop."
 
 
 def the_server(meant: str | None) -> str:
