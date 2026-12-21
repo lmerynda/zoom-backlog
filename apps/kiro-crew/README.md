@@ -115,6 +115,10 @@ other answer, whatever its status, keeps its reason in `detail`, because it may 
 and "Ask the agent to fix it", and keeps the reason under a closed "Details". An error without `detail` did not come from
 this backend, so all of it is a raw reason.
 
+What looks like a secret is masked in every text that leaves the app for a chat or the bell, and in every error it shows
+(`ui/src/mask.ts` and `backend/mask.py`, rule for rule the same). The ids of products, items, sources and passes are
+addresses, not text, so they stand as they are in links and in the keys of chats, also an id made from a product's name.
+
 A grooming run is the groomer's changes with one `runId`. It has ended when it marks its material groomed
 (`grooming.py`). A run that only went quiet may be waiting for an approval, so it does not ring. Each run rings once:
 `data/told.json` names the runs already told and is written before the bell rings, so a note waits while that file cannot
@@ -127,15 +131,16 @@ The agent cannot call the backend (it holds no gateway signature), so it calls t
 command reads the address from the app's `data` folder (`backend/settings.py`). A link may be opened, and a request sent,
 long after it was written, when the page follows another server on which the same id is another product. So every link
 says which server it is of: `&server=`, 8 characters made from the server's address (`server_id`). The page adds it to the
-address of what it opens, and says so in place of a thing that is on another server. The command refuses a link of another
+address of what it opens, and says so in place of a thing that is on another server. A link without the id opens on the
+server the page follows, and of a name that stands twice in an address the page reads the first value. The command refuses a link of another
 server, and one that does not say of which, before it reads anything. Without a link it reads the server the page follows,
 and every answer begins with its address.
 
 The command only reads: a `config.json` it cannot use stays as it is. It takes the page's link in full, short, or as the
 path Git Bash makes of it (its own folder in front, no other), and opens exactly what the link names, by its id; a search
 by name and `all` are for words that are no link. A link that is not the page's own, or names two things, is refused in one
-sentence. It does not compare the host name (the dashboard may be open under another one), and says first
-that it read this computer's data. It prints the material word for word, because evidence quotes it exactly, but of what
+sentence. It does not compare the host name (the dashboard may be open under another one), but takes nothing
+in its place that is not a machine's name or address with or without a port, and says first that it read this computer's data. It prints the material word for word, because evidence quotes it exactly, but of what
 it was asked it repeats only the ids of things. A request for the agent names the view, the thing that is open and its server
 (`thingAt` in `thing.ts`), never a search, a filter or anything else in the address.
 
