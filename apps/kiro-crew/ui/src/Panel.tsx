@@ -3,14 +3,14 @@
  * about, to glance at while the agent works on it. Everything in it opens in full on the app's own page.
  * The dashboard renders the default export and says which chat it is in.
  */
-import { fmtRelative, useAppApi, useAppInfo, useNavigate } from '@kirocrew/app-sdk'
+import { fmtRelative, useAppInfo, useNavigate } from '@kirocrew/app-sdk'
 import { Badge, Btn, ContentSkeleton, EmptyState, SearchInput } from '@kirocrew/app-sdk/ui'
 import { ArrowUpRight, Layers, ListTodo, SearchX, Settings as Gear } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { type Address, type Place, addressOf } from './address'
 import { type Thing, markOf, thingOf } from './chat'
 import {
-  API, BacklogContext, type ItemHead, type Pass, type Plan, type ProductState, type ProductSummary, type SourceMeta, type Change,
+  BacklogContext, type ItemHead, type Pass, type Plan, type ProductState, type ProductSummary, type SourceMeta,
   byRank, horizonLabel, inForce, useBacklog, matches, passes, plural, steps, tally, today, useFollowing, useRead,
 } from './data'
 import { ItemFacts, Part, Quotes } from './Details'
@@ -40,20 +40,22 @@ export default function BacklogPanel({ session: { sessionKey, slotKey } }: { ses
 function AnyChat({ sessionKey }: { sessionKey: string }) {
   const [picked, pick] = usePicked(sessionKey)
   const [changing, setChanging] = useState(false)
-  const [gone, setGone] = useState(false)
-  const products = useNews(sessionKey, picked?.since ?? '', pick)
+  const { data: products } = useRead<ProductSummary[]>('/products')
+  const { thing, since } = picked ?? { thing: undefined, since: '' }
+  const mark = markOf(sessionKey)
   const choice: Choosing = {
     change: () => setChanging(true),
-    forget: () => { pick(null); setGone(true) },
+    forget: () => pick({ thing: null, since }),
   }
   return (
-    <Frame thing={(!changing && picked?.thing) || {}}>
-      {picked && !changing ? <Beside key={JSON.stringify(picked.thing)} thing={picked.thing} choice={choice} /> : (
+    <Frame thing={(!changing && thing) || {}}>
+      {mark && <News mark={mark} since={since} show={pick} />}
+      {thing && !changing ? <Beside key={JSON.stringify(thing)} thing={thing} choice={choice} /> : (
         <>
-          {gone && !picked && <p role="status" className="m-0 mb-3 text-muted">What this tab showed is not in the backlog any more.</p>}
+          {thing === null && <p role="status" className="m-0 mb-3 text-muted">What this tab showed is not in the backlog any more.</p>}
           <Pick
-            onPick={(thing) => { pick({ thing, since: latest(products) }); setChanging(false); setGone(false) }}
-            onCancel={picked && (() => setChanging(false))}
+            onPick={(chosen) => { pick({ thing: chosen, since: latest(products) }); setChanging(false) }}
+            onCancel={thing ? () => setChanging(false) : null}
           />
         </>
       )}
@@ -90,8 +92,11 @@ function Around({ thing, children }: { thing: Thing; children: React.ReactNode }
   return <PlaceContext.Provider value={place}>{children}</PlaceContext.Provider>
 }
 
-/** `since`: the latest change of the backlog at that time, by its server's clock. What the agent does later is news. */
-interface Picked { thing: Thing; since: string }
+/**
+ * `since`: the latest change of the backlog at that time, by its server's clock. What the agent does later is news. It
+ * stays when the thing turns out to be gone (null), so that no older pass comes back in its place.
+ */
+interface Picked { thing: Thing | null; since: string }
 /** For a chat whose thing is picked: to pick another one, and to forget one that is gone. */
 interface Choosing { change: () => void; forget: () => void }
 
@@ -101,7 +106,7 @@ const latest = (products: ProductSummary[] | null) => (products ?? []).reduce((f
  * What this chat is about, kept in this browser, where every window of the chat reads it. A chat not begun yet has no
  * name to keep it under.
  */
-function usePicked(sessionKey: string): [Picked | null, (picked: Picked | null) => void] {
+function usePicked(sessionKey: string): [Picked | null, (picked: Picked) => void] {
   const name = sessionKey && `zoom-backlog.chat.${sessionKey}`
   // What the store has no place for: it is asked again after a reload.
   const [unkept, setUnkept] = useState<string | null>(null)
@@ -110,18 +115,17 @@ function usePicked(sessionKey: string): [Picked | null, (picked: Picked | null) 
   const picked = useMemo(() => {
     try {
       const { thing, since } = JSON.parse(raw || '{}') as Partial<Picked>
-      return thing && since !== undefined ? { thing, since } : null
+      return thing !== undefined && since !== undefined ? { thing, since } : null
     } catch {
       return null // not written by this page: asked again
     }
   }, [raw])
-  const pick = useCallback((next: Picked | null) => {
-    const text = next && JSON.stringify(next)
+  const pick = useCallback((next: Picked) => {
+    const text = JSON.stringify(next)
     setUnkept(null)
     try {
-      if (!name) setUnkept(text)
-      else if (text) localStorage.setItem(name, text)
-      else localStorage.removeItem(name)
+      if (name) localStorage.setItem(name, text)
+      else setUnkept(text)
     } catch {
       setUnkept(text)
     }
@@ -136,34 +140,13 @@ const onStored = (changed: () => void) => {
   return () => { for (const event of ['storage', STORED]) window.removeEventListener(event, changed) }
 }
 
-/** How many of the products that changed last are looked at for a pass of this chat. */
-const LOOKED_AT = 5
-
-/**
- * Brings a product to the front when the agent of this chat begins a pass on it after `since`. Its passes are known by
- * the mark in their id. The products, for the time of the next pick.
- */
-function useNews(sessionKey: string, since: string, show: (picked: Picked) => void): ProductSummary[] | null {
-  const api = useAppApi()
-  const { data } = useRead<ProductSummary[]>('/products')
+/** Brings a product to the front when the agent of this chat, known by its `mark`, begins a pass on it after `since`. */
+function News({ mark, since, show }: { mark: string; since: string; show: (picked: Picked) => void }) {
+  const { data: newest } = useRead<{ product: string; at: string } | null>(`/passes/${mark}`)
   useEffect(() => {
-    const mark = markOf(sessionKey)
-    if (!mark || !data) return
-    let current = true
-    const changed = data.filter(({ lastChangeAt }) => (lastChangeAt ?? '') > since)
-      .sort((a, b) => (b.lastChangeAt as string).localeCompare(a.lastChangeAt as string)).slice(0, LOOKED_AT)
-    // One that cannot be read now is looked at again after the next change.
-    const look = ({ product }: ProductSummary) => api.get<ProductState>(`${API}/products/${encodeURIComponent(product.id)}`).then(
-      (state) => passes(state.changes).filter(({ run }) => run?.endsWith(mark)).map((pass) => ({ thing: { product: product.id }, since: (pass.changes.at(-1) as Change).at })),
-      () => [],
-    )
-    void Promise.all(changed.map(look)).then((found) => {
-      const [news] = found.flat().filter((one) => one.since > since).sort((a, b) => b.since.localeCompare(a.since))
-      if (current && news) show(news)
-    })
-    return () => { current = false }
-  }, [api, data, sessionKey, since, show])
-  return data
+    if (newest && newest.at > since) show({ thing: { product: newest.product }, since: newest.at })
+  }, [newest, since, show])
+  return null
 }
 
 function Beside({ thing, choice }: { thing: Thing; choice: Choosing | null }) {

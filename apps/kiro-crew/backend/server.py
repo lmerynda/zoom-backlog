@@ -26,6 +26,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -33,7 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from backlog import ApiError, BacklogServer, Follower, View, all_items
+from backlog import ApiError, BacklogServer, Follower, View, all_items, newest_pass
 from crew_bell import Bell
 from grooming import Passes
 from mask import clean
@@ -105,6 +106,8 @@ def route(method: str, path: str, body: bytes, data_dir: Path, follower: Followe
             return {"id": added}
         case ("GET", ["api", "items"]):
             return all_items(follower.fresh())
+        case ("GET", ["api", "passes", mark]) if re.fullmatch(r"-c[0-9a-f]{8}", mark):
+            return newest_pass(follower.fresh(), mark)
         case ("GET", ["api", "products", product]):
             view = known(follower, product)
             return {**view.states[product], "server": view.base, "server_id": server_id(view.base)}

@@ -49,7 +49,11 @@ export function begin(): void {
       return { id: 'src-2', seq: 3 }
     }
     const full = (one: Item) => ({ ...one, blockedBy: one.blockedBy.map((ref) => (ref.includes('/') ? ref : `${one.productId}/${ref}`)) })
+    // The first change of the newest pass whose id ends with the chat's mark, as `newest_pass` in the backend finds it.
+    const mark = rest.startsWith('/passes/') ? rest.slice('/passes/'.length) : null
+    const mine = mark && world.state.changes.findLast(({ runId }) => runId?.endsWith(mark))?.runId
     const answers: Record<string, unknown> = {
+      [`/passes/${mark}`]: mine ? { product: 'atlas', at: world.state.changes.find(({ runId }) => runId === mine)!.at } : null,
       '/status': world.now,
       '/products': [...(world.empty ? [] : [summary(world.state), summary(pay)]), ...(world.made ? [summary(world.made)] : [])],
       '/items': [...world.state.items, ...pay.items].map(full),

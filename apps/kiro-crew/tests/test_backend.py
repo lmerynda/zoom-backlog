@@ -486,6 +486,26 @@ class BackendTest(unittest.TestCase):
         self.assertEqual((status, reply["code"]), (404, "not_found"))
         self.assertEqual(self.backlog.call("GET", f"/api/products/{self.product}")["sources"], before)
 
+    def test_the_newest_pass_of_a_chat_is_found_in_whichever_product_it_is(self) -> None:
+        mark, other = "-c0123abcd", "-c0123abce"
+        first, second = self.another_product("Pass one"), self.another_product("Pass two")
+        for index in range(6):
+            self.another_product(f"Later {index}")
+        self.assertEqual(self.backend.signed("GET", f"/api/passes/{mark}"), (200, None))
+        at = {}
+        for product, run in ((first, f"a{mark}"), (second, f"b{mark}"), (second, f"b{mark}"), (first, f"c{other}"), (first, None)):
+            plan = {"horizon": "week", "goal": f"{run} {len(at)}", "from": "2026-12-14", "to": "2026-12-20", "evidence": []}
+            before = self.backlog.call("GET", f"/api/products/{product}")["plans"]["week"]
+            change = self.backlog.call("POST", f"/api/products/{product}/changes", {
+                "actor": "groomer" if run else "user", "runId": run, "reason": "agreed", "ops": [{"op": "plan.set", "before": before, "after": plan}]})
+            at.setdefault(run, change["at"])
+            time.sleep(0.01)
+        time.sleep(1.1)  # until the backend reads the server again
+        self.assertEqual(self.backend.signed("GET", f"/api/passes/{mark}"), (200, {"product": second, "at": at[f"b{mark}"]}))
+        self.assertEqual(self.backend.signed("GET", f"/api/passes/{other}"), (200, {"product": first, "at": at[f"c{other}"]}))
+        for bad in ("-c", "x", "-c0123ABCD", "-c0123abcd0"):
+            self.assertEqual(self.backend.signed("GET", f"/api/passes/{bad}")[1]["code"], "no_such_route")
+
     def test_a_change_is_undone_once_and_the_undo_can_be_undone(self) -> None:
         product = self.another_product("Undo")
         item = {"id": "it-aaaaaa", "productId": product, "parentId": None, "kind": "item", "title": "One", "summary": "One.",

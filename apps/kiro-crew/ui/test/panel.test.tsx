@@ -226,9 +226,49 @@ test('a choice that is gone is forgotten; one that could not be read is not', as
   await pass(4_000)
   expect(heading()).toBe('What is this chat about?')
   expect(text()).toContain('What this tab showed is not in the backlog any more.')
-  expect(localStorage.getItem(KEPT)).toBeNull()
   await press('Payments')
   expect(heading()).toBe('Payments')
+  expect(text()).not.toContain('What this tab showed')
+})
+
+test('a choice that is gone does not bring back an old pass of this chat, in neither window; a new one still comes', async () => {
+  const mine = markOf(CHAT)
+  await beside(null)
+  await grooms(`atlas-1${mine}`, '2026-12-19T12:01:00Z', 'v2')
+  expect(heading()).toBe('Atlas')
+  await press('Change')
+  await press('Payments')
+  const { answer } = server
+  server.answer = async (method, path, sent) => {
+    if (path.endsWith('/products/pay')) throw Object.assign(new Error('404'), { status: 404, body: '{"code":"not_found","error":"This product is not there any more.","detail":null}' })
+    return answer(method, path, sent)
+  }
+  world.now = { ...world.now, version: 'v3' }
+  await pass(4_000)
+  expect(heading()).toBe('What is this chat about?')
+  const kept = localStorage.getItem(KEPT)
+  // The other window: opened new, and told by the browser.
+  act(() => root.unmount())
+  mount()
+  await beside(null)
+  await elsewhere(kept)
+  await pass(4_000)
+  expect(heading()).toBe('What is this chat about?')
+  expect(text()).toContain('What this tab showed is not in the backlog any more.')
+  await grooms(`atlas-2${mine}`, '2026-12-19T12:05:00Z', 'v4')
+  expect(heading()).toBe('Atlas')
+})
+
+test('the newest pass of this chat is found however many products changed since', async () => {
+  const { answer } = server
+  const others = Array.from({ length: 9 }, (_, index) => ({ product: { id: `p${index}`, name: `Product ${index}`, vision: '' }, weekGoal: null, monthGoal: null, openItems: 0, ungroomedSources: 0, lastChangeAt: `2026-12-19T12:3${index}:00Z` }))
+  server.answer = async (method, path, sent) => {
+    const said = await answer(method, path, sent)
+    return path.endsWith('/products') ? [...(said as unknown[]), ...others] : said
+  }
+  world.state = { ...atlas, changes: [change(1, { runId: `atlas-1${markOf(CHAT)}` })] }
+  await beside(null)
+  expect(heading()).toBe('Atlas')
 })
 
 test('without the items the picker says what it cannot find, and tries again', async () => {

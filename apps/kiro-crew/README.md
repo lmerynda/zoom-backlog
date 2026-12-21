@@ -58,7 +58,8 @@ goes into on the map is a step of the page, a selection changes the step one is 
 
 The tab (`Panel.tsx`, a bundle of its own in `dist/panel.mjs`) reads the product or item off the key of the app's own
 chats (`thingOf` in `chat.ts`). What a person picks for another chat is kept in the browser under that chat's key, for
-every window of that chat, and forgotten once the server says it is gone. A pass of that chat's own agent is known by the
+every window of that chat, and forgotten once the server says it is gone; the time it was picked at stays, so that no older
+pass comes back in its place. A pass of that chat's own agent is known by the
 end of its `runId`, a sum of the chat's key that the agent's command puts there (`markOf` in `chat.ts`, `chat_mark` in
 `backlog.py`): one begun after the pick replaces it. The tab asks
 the backend for changes like the page does, and stops while it is hidden.
@@ -99,6 +100,7 @@ dialog names them first. The page sends the text as it will be stored.
 | `GET /api/products/:id` | the same, with the `server` it came from and its short `server_id` |
 | `POST /api/products` `{server, name, vision}` | creates a product |
 | `GET /api/items` | the items of all products, each blocker as `<product>/<item>` |
+| `GET /api/passes/:mark` | the product and the beginning of the newest pass whose `runId` ends with a chat's mark, or null |
 | `POST /api/products/:id/sources` `{server, kind, title, occurredOn, text}` | adds material, word for word |
 | `POST /api/products/:id/changes/:seq/undo` `{server}` | undoes a change |
 
