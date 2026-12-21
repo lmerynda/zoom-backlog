@@ -3321,7 +3321,11 @@ const saysShare = (id, foot) => {
       await p.screenshot({ path: `${SHOTS}/R7-K1-gutter-1440.png` })
       // Since the timeline a column's landing puts This week at the map's left margin with the column after it beside (main.ts
       // leftAligned): the wheel rests there, This week the place, not on a column 0.95 of the stage wide.
-      check('R7 K1 1440: 60 notches in the gutter under This week stop on This week\'s landing, cards named on it', s.z / z0 < 30 && s.here === 'h:harbor:week' && names >= 2, `zoom x${(s.z / z0).toFixed(1)}, ${JSON.stringify(s)}, ${names} names`)
+      // On that landing itself: the frame a link to This week opens on, not only a zoom under some ceiling.
+      const frame = p => p.evaluate(() => [window.__zb.zoom(), ...window.__zb.cardRect('h:harbor:week')])
+      const direct = await open7({ width: 1440, height: 900 }, '?in=h:harbor:week'), want = await frame(direct), got = await frame(p)
+      await direct.context().close()
+      check('R7 K1 1440: 60 notches in the gutter under This week stop on This week\'s landing, cards named on it', Math.abs(got[0] / want[0] - 1) < 0.001 && got.every((v, k) => k === 0 || Math.abs(v - want[k]) < 1) && s.here === 'h:harbor:week' && names >= 2, `zoom x${(s.z / z0).toFixed(1)}, frame ${got.map(v => v.toFixed(2))} to a link's ${want.map(v => v.toFixed(2))}, ${JSON.stringify(s)}, ${names} names`)
       await p.context().close()
     }
     {
@@ -5944,10 +5948,10 @@ const saysShare = (id, foot) => {
       await tap()
       const st = await p.evaluate(() => {
         const b = document.querySelector('#details ul.links button.found'), panel = b?.closest('.panel')?.getBoundingClientRect(), head = b?.closest('.field')?.querySelector('.label'), r = b?.getBoundingClientRect()
-        return { sel: window.__zb.selected(), title: document.querySelector('#details .title')?.textContent, lit: b?.dataset.node ?? null, focus: document.activeElement?.dataset?.node ?? null, head: head?.textContent, headTop: head && Math.round(head.getBoundingClientRect().top - panel.top), fits: !head || !b ? null : document.querySelector('#details h2.title').getBoundingClientRect().height + 8 + (r.bottom - head.getBoundingClientRect().top) <= b.closest('.panel').clientHeight, rowBottom: r && Math.round(panel.bottom - r.bottom) }
+        return { sel: window.__zb.selected(), title: document.querySelector('#details .title')?.textContent, lit: b?.dataset.node ?? null, focus: document.activeElement?.dataset?.node ?? null, head: head?.textContent, headTop: head && Math.round(head.getBoundingClientRect().top - panel.top), rowTop: r && Math.round(r.top - document.querySelector('#details h2.title').getBoundingClientRect().bottom), fits: !head || !b ? null : document.querySelector('#details h2.title').getBoundingClientRect().height + 8 + (r.bottom - head.getBoundingClientRect().top) <= b.closest('.panel').clientHeight, rowBottom: r && Math.round(panel.bottom - r.bottom) }
       })
       await shot12(p, `L3-${name}-first-tap`)
-      check(`R12 L3 ${name} ${q}: the stub's first tap selects ${src} and lights and focuses its link to ${far}, the heading "${st.head}" in view above it where it fits with the row under the pinned title (450b28c)`, st.sel === src && st.lit === far && st.focus === far && (st.headTop >= 0 || st.fits === false) && st.rowBottom >= 0, JSON.stringify(st))
+      check(`R12 L3 ${name} ${q}: the stub's first tap selects ${src} and lights and focuses its link to ${far}, the heading "${st.head}" in view above it where it fits with the row under the pinned title (450b28c), the row clear of that title`, st.sel === src && st.lit === far && st.focus === far && (st.headTop >= 0 || st.fits === false) && st.rowTop >= 0 && st.rowBottom >= 0, JSON.stringify(st))
       // The second tap is on the link where it is now drawn: the first's dive into the folded epic draws it as a chip off
       // the selected card, no longer where the stub sat (round twenty P3 moved that stub off the epic's foot row).
       // Details in sight (a phone's sheet, the Details pane at 200%): the lit row is the way on.
@@ -6214,8 +6218,10 @@ const saysShare = (id, foot) => {
     for (const [[vp, opt, name], q, least] of [[d1920, '?in=p:atlas-payments', 12], [d1920, '?in=p:harbor', 8], [d1440, '?in=p:atlas-payments', 12], [d1440, '?in=p:harbor', 8]]) {
       const p = await open11(vp, q, opt)
       const v = await faces11(p), named = v.cards.filter(c => c.whole && c.title && c.id.startsWith('i:') && c.parent?.split(':')[1] === q.slice(6)), sizes = named.map(c => c.title.px), wide = v.W >= 1200, bad = []
-      // (A name too long for its card at the shared size takes the nearest one that holds it whole, 2% under at most here.)
-      if (Math.min(...sizes) < 0.97 * Math.max(...sizes)) bad.push(`names at ${[...new Set(sizes.map(s => s.toFixed(1)))].join(', ')} px`)
+      // Two names that end in "dashboards" are too long for their cards at the shared size and take the nearest one that
+      // holds them whole, one step (2%) under it (render.ts cardName). Those two only, and no further.
+      const long = ['i:atlas-payments:it-paym-l1', 'i:atlas-payments:it-paym-l4'], shared = Math.max(...sizes)
+      for (const c of named) if (c.title.px < (long.includes(c.id) ? 0.98 * shared - 0.01 : shared - 0.1)) bad.push(`${one11(c)} under the shared ${shared.toFixed(1)} px`)
       if (wide) for (const c of named) for (const w of [c.title, ...c.feet]) if (w.px < 12 - 0.01) bad.push(`${one11(c)} "${w.text}"@${w.px.toFixed(2)}`)
       check(`R11 F3 ${name} ${q}: one name size across the product's columns${wide ? ', names and feet 12 px or more' : ''}`, named.length >= least && bad.length === 0, `${named.length} named; ${bad.slice(0, 4).join(' | ')}`)
       await shot11(p, `F3-${name}-${q}`)
