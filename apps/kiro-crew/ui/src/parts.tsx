@@ -2,10 +2,11 @@
 import { fmtDate, fmtRelative, useAppInfo, useNavigate } from '@kirocrew/app-sdk'
 import { Badge, Btn, EmptyState, ErrorNotice, SearchInput, Select, Skeleton } from '@kirocrew/app-sdk/ui'
 import { SearchX } from 'lucide-react'
-import { type Place, addressOf, thingAt } from './address'
+import { type Place, addressOf } from './address'
 import { type Failure, type Horizon, type ItemHead, type ItemStatus, type Read, type Status, horizonLabel, horizonOrder, matches, useBacklog } from './data'
 import { clean } from './mask'
 import { useOpener, usePlace } from './place'
+import { thingAt } from './thing'
 import type { AgentChat } from './chat'
 
 /** A calendar day such as 2026-11-30, in the person's own format. */

@@ -12,6 +12,7 @@ import { Details } from './Details'
 import { MaterialTab, NoMaterial } from './MaterialTab'
 import { ChatFailed, Shown, Trouble } from './parts'
 import { Actions, Body, Tabs, TabsLoading, useNarrow, usePlace, useWaysOut } from './place'
+import { placeAt } from './thing'
 
 export function ProductPage({ id, server }: { id: string; server: string }) {
   const { status } = useBacklog()
@@ -67,7 +68,7 @@ export function ProductPage({ id, server }: { id: string; server: string }) {
               { key: 'changes', label: 'Changes', icon: <History size={14} />, count: state.data.changes.length },
             ]}
             value={tab}
-            onChange={(next) => open({ ...Object.fromEntries(params), tab: next === 'backlog' ? null : next, pass: null })}
+            onChange={(next) => open({ ...placeAt(params), tab: next === 'backlog' ? null : next, pass: null })}
             ariaLabel={`${state.data.product.name} views`}
             wrap="hug"
           />

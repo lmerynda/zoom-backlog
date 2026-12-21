@@ -6,6 +6,7 @@ import { API, type Change, type Pass, type ProductState, inForce, passes, steps,
 import { clean } from './mask'
 import { Failed, Muted, Open } from './parts'
 import { useKept, usePlace } from './place'
+import { placeAt } from './thing'
 
 const SHORT = 8
 const STEPS = 3
@@ -87,7 +88,7 @@ function ChangeRow({ change, state }: { change: Change; state: ProductState }) {
             return (
               <div key={at} className="text-[12px] text-muted [overflow-wrap:anywhere]">
                 {target && (
-                  <><Open onClick={() => open({ ...Object.fromEntries(params), item: step.item, source: step.source })}>{titles.get(target) ?? target}</Open>{' '}</>
+                  <><Open onClick={() => open({ ...placeAt(params), item: step.item, source: step.source })}>{titles.get(target) ?? target}</Open>{' '}</>
                 )}
                 {step.text}
               </div>

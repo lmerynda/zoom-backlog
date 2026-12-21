@@ -4,6 +4,7 @@ import { FilePlus2, FileText, MessagesSquare, NotebookPen } from 'lucide-react'
 import { type ProductState, type SourceKind, plural } from './data'
 import { Muted, Row, day } from './parts'
 import { usePlace } from './place'
+import { placeAt } from './thing'
 
 const ICONS: Record<SourceKind, React.ReactNode> = {
   transcript: <MessagesSquare size={14} className="shrink-0 text-muted" />,
@@ -32,7 +33,7 @@ export function MaterialTab({ state, onAdd }: { state: ProductState; onAdd: () =
         {newest.map((source) => {
           const cited = items.filter((item) => item.evidence.some((one) => one.sourceId === source.id)).length
           return (
-            <Row key={source.id} label={source.title} to={{ ...Object.fromEntries(params), source: source.id }}>
+            <Row key={source.id} label={source.title} to={{ ...placeAt(params), source: source.id }}>
               {ICONS[source.kind]}
               <div className="min-w-0 flex-1">
                 <div className="text-[13px] text-text-strong [overflow-wrap:anywhere]">{source.title}</div>

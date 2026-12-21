@@ -84,6 +84,21 @@ test('a filter that changes leaves the rest of the address in its order, and of 
   expect(document.querySelector('header')!.textContent).toContain('Atlas')
 })
 
+/** The address names two products and two sorts of everything: the page reads the first. */
+const TWICE = '?product=atlas&product=pay&q=title&q=ledger'
+test.each([
+  ['a tab', '', 'Material', '?product=atlas&q=title&tab=material'],
+  ['an item', '', 'Title of it-fast', '?product=atlas&q=title&item=it-fast'],
+  ['an epic', '&status=all', 'Typeahead, epic', '?product=atlas&q=title&status=all&item=it-epic'],
+  ['a source', '&tab=material', 'Planning', '?product=atlas&q=title&tab=material&source=src-1'],
+  ['a changed item', '&tab=changes', 'Title of it-fast', '?product=atlas&q=title&tab=changes&item=it-fast'],
+])('from an address that names two products, %s opens in the one on screen', async (_, more, label, to) => {
+  await at(`/apps/zoom-backlog${TWICE}${more}`)
+  await press(label)
+  expect(place()).toBe(`/apps/zoom-backlog${to}`)
+  expect(document.title).not.toContain('Payments')
+})
+
 test('an item is read in full at its own address: what it waits for, the quote, and the source at that line', async () => {
   await at('/apps/zoom-backlog?product=atlas')
   await press('Title of it-fast')

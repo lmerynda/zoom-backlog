@@ -5,6 +5,7 @@ import { type Horizon, type Item, type Plan, type ProductState, byRank, horizonL
 import { type Index, openBlockers, useIndex } from './ItemIndex'
 import { FilterBar, Muted, NotRead, NothingFound, Row, StatusBadge, day, useItemFilter } from './parts'
 import { usePlace } from './place'
+import { placeAt } from './thing'
 
 export function BacklogTab({ state }: { state: ProductState }) {
   const { items, plans } = state
@@ -76,7 +77,7 @@ function EpicRows({ epic, elsewhere, items, index }: { epic: Item; elsewhere: Ho
   const { params } = usePlace()
   return (
     <>
-      <Row label={`${epic.title}, epic`} to={{ ...Object.fromEntries(params), item: epic.id }} className="bg-bg-elevated">
+      <Row label={`${epic.title}, epic`} to={{ ...placeAt(params), item: epic.id }} className="bg-bg-elevated">
         <Layers size={14} className="shrink-0 text-muted" />
         <span className="min-w-0 flex-1 text-[13px] font-semibold text-text-strong [overflow-wrap:anywhere]">{epic.title}</span>
         {elsewhere && <Muted>Epic for {horizonWords(elsewhere)}</Muted>}
@@ -91,7 +92,7 @@ function ItemRow({ item, index, inEpic = false }: { item: Item; index: Index; in
   const { params } = usePlace()
   const waits = openBlockers(index, item)
   return (
-    <Row label={item.title} to={{ ...Object.fromEntries(params), item: item.id }} className={inEpic ? 'pl-9' : ''}>
+    <Row label={item.title} to={{ ...placeAt(params), item: item.id }} className={inEpic ? 'pl-9' : ''}>
       <div className="min-w-0 flex-1">
         <div className="text-[13px] text-text-strong [overflow-wrap:anywhere]">{item.title}</div>
         <div className="text-[12px] text-muted truncate">{item.summary}</div>
