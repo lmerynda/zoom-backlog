@@ -187,4 +187,29 @@ export default async function (t) {
   // Trailhead's plan as it was for the suites after this one (the added material stays: material cannot be undone).
   const undo = await t.api(`/api/products/trailhead/changes/${groomed.seq}/undo`, { method: 'POST' })
   t.check('search: teardown, the groomer\'s change is undone', typeof undo.seq === 'number', JSON.stringify(undo))
+
+  // ---- a meeting gone to, and the search opened again before its text has loaded: the reader stays out of the way
+  {
+    const p = await t.open('d1440', '?in=p:harbor')
+    await find(p, 'Retro notes')
+    const held = []
+    let hold = true
+    await p.route(/\/api\/products\/harbor\/sources\//, r => { if (hold) held.push(r); else void r.continue() })
+    await p.keyboard.press('Enter')
+    for (let k = 0; k < 100 && !held.length; k++) await p.waitForTimeout(50)
+    await p.keyboard.press('/')
+    await p.keyboard.type('sy')
+    hold = false
+    const loaded = p.waitForResponse(/\/api\/products\/harbor\/sources\//)
+    for (const r of held) void r.continue()
+    await loaded; await p.waitForTimeout(400)
+    await p.keyboard.type('nc')
+    const s = await p.evaluate(() => ({ search: !document.getElementById('search').hidden, typed: document.querySelector('#search input').value, reader: !document.getElementById('reader').hidden }))
+    t.check('search d1440: opened again while a meeting loads, it keeps the keyboard and no reader opens over it', held.length > 0 && s.search && s.typed === 'sync' && !s.reader, `held ${held.length} ${JSON.stringify(s)}`)
+    await p.keyboard.press('Escape')
+    await find(p, 'Retro notes'); await p.keyboard.press('Enter')
+    const opened = await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 5000 }).then(() => true, () => false)
+    t.check('search d1440: gone to again, the meeting opens', opened)
+    await p.context().close()
+  }
 }

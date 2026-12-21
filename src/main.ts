@@ -1236,9 +1236,12 @@ class App implements Ctx {
     const key = `${productId}/${sourceId}`
     this.teach.read()
     let src = isSample(productId) ? sampleSource(today()) : this.sources.get(key)
+    const searching = this.search.isOpen
     try {
       if (!src) { src = await api.source(productId, sourceId); this.sources.set(key, src) }
     } catch { this.notice('Could not load that source.'); return }
+    // A search opened while it loaded is what is wanted now: the reader would open over it and take the words typed.
+    if (!searching && this.search.isOpen) return
     const opener = document.activeElement as HTMLElement | null
     if (this.reader.hidden) this.readerOpener = { el: opener && opener !== document.body ? opener : null, key: this.focusKey() }
     const st = this.backlog.states.get(productId), title = src.title

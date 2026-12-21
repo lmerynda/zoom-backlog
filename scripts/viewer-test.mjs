@@ -12362,7 +12362,8 @@ const saysShare = (id, foot) => {
       await p.locator('#search input').fill(q)
       const opt = p.locator('#search [role=option]').first()
       await opt.waitFor()
-      if (touch23(size)) { const b = await opt.boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2) } else await p.keyboard.press('Enter')
+      // The rows are drawn anew as the meetings' lines load and as a change arrives: one replaced while measured has no box.
+      if (touch23(size)) { let b = null; while (!b) b = await opt.boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2) } else await p.keyboard.press('Enter')
     }
 
     // A1: at 390 a search's flight from Trailhead to "Prefix matching in search", a groomer's move of the unrelated "Weekly
@@ -12447,7 +12448,12 @@ const saysShare = (id, foot) => {
       await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(300)
       seen.enter = await look()
       await undo23(c)
-      if (!seen.enter.open) { await p.keyboard.press('/'); await p.locator('#search input').fill('Weekly digest') }
+      // Enter on a meeting still listed opens the reader once it has loaded, and "/" is not the search's while it is open.
+      if (!seen.enter.open) {
+        await p.waitForFunction(() => !document.getElementById('reader').hidden, null, { timeout: 8000 })
+        await p.keyboard.press('Escape')
+        await p.keyboard.press('/'); await p.locator('#search input').fill('Weekly digest')
+      }
       await p.waitForFunction(() => !!window.__zb.cardRect('i:harbor:digest'), null, { timeout: 8000 }).catch(() => {})
       await p.waitForTimeout(300)
       seen.back = await look()
