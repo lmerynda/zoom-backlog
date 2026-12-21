@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-const { limitCalls, stop, within } = await import(pathToFileURL(join(process.cwd(), 'scripts/viewer/limits.mjs')).href)
+const { limitCalls, revive, stop, within } = await import(pathToFileURL(join(process.cwd(), 'scripts/viewer/limits.mjs')).href)
 
 const never = () => new Promise<never>(() => {})
 class Mouse { move() { return never() } }
@@ -36,6 +36,16 @@ describe('a viewer suite waits for nothing without a limit', () => {
     await within(5000, () => 'the first end', stop(c))
     await within(1000, () => 'the second end', stop(c))
     expect(c.exitCode ?? c.signalCode).not.toBeNull()
+  })
+  it('a server that ended by itself is started again and said, with how it ended; one that runs is left alone', async () => {
+    const said: string[] = [], begin = () => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+    const dead = spawn(process.execPath, ['-e', 'process.exit(3)'])
+    await within(5000, () => 'the end', new Promise(r => dead.once('exit', r)))
+    const next = await revive(dead, begin, (how: string) => said.push(how))
+    expect(said).toEqual(['code 3'])
+    expect(await revive(next, begin, (how: string) => said.push(how))).toBe(next)
+    expect(said).toHaveLength(1)
+    await stop(next)
   })
 })
 

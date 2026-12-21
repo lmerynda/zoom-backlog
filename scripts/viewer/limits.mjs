@@ -43,9 +43,18 @@ export const limitCalls = (object, ms, step) => {
   return each(object)
 }
 
+const ended = child => child.exitCode !== null || child.signalCode !== null
+
+/** The server `child` while it runs; where it ended by itself, `say` is told how and `begin` starts it again. */
+export const revive = async (child, begin, say) => {
+  if (!ended(child)) return child
+  say(child.signalCode ?? `code ${child.exitCode}`)
+  return begin()
+}
+
 /** Ends a child process, one that has ended already included. */
 export const stop = async (child, ms = 10000) => {
-  if (child.exitCode !== null || child.signalCode !== null) return
+  if (ended(child)) return
   const gone = new Promise(resolve => child.once('exit', resolve))
   child.kill()
   await within(ms, () => `the end of ${child.spawnargs.slice(1).join(' ')}`, gone)

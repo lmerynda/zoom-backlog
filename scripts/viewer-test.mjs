@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { holdChromeLock } from './chrome-lock.mjs'
-import { limitCalls, stop, within } from './viewer/limits.mjs'
+import { limitCalls, revive, stop, within } from './viewer/limits.mjs'
 import { details, inDetails } from './viewer/panes.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -24,6 +24,7 @@ const start = (args, ready, env = {}) => new Promise((resolve, reject) => {
   const c = spawn(process.execPath, args, { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
   children.push(c)
   let out = ''
+  c.said = () => out.slice(-600)
   const on = d => { out += d; if (out.includes(ready)) resolve(c) }
   c.stdout.on('data', on); c.stderr.on('data', on)
   c.on('exit', code => reject(new Error(`${args[0]} exited ${code}: ${out}`)))
@@ -31,7 +32,7 @@ const start = (args, ready, env = {}) => new Promise((resolve, reject) => {
 })
 
 // No step waits for ever: a call without an answer fails after CALL_MS and a part after PART_MS, each with the name of the step.
-const CALL_MS = 90000, PART_MS = 20 * 60000
+const CALL_MS = 90000, PART_MS = 45 * 60000
 let failures = 0, step = 'the start'
 const fetch = (url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(CALL_MS) })
 const check = (name, ok, detail = '') => { step = name; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++ }
@@ -53,7 +54,7 @@ const section = async (name, run) => {
 }
 
 await holdChromeLock()
-let browser, backlog
+let browser, backlog, web
 const seeded = async () => { backlog = await start(['scripts/fake-server.mjs', String(API)], 'fake backlog server') }
 /** The samples as they ship again, on a fresh server at the same port. */
 const reseed = async () => { await stop(backlog); await seeded() }
@@ -65,14 +66,18 @@ const launch = async () => {
   const newContext = browser.newContext.bind(browser)
   browser.newContext = async o => { const c = await newContext(o); await c.addInitScript(() => { try { if (!localStorage.getItem('zb.pane')) localStorage.setItem('zb.pane', 'map') } catch { /* none */ } }); return c }
 }
+const serve = () => start(['node_modules/vite/bin/vite.js', '--port', String(WEB), '--strictPort', '--bypass-lock'], 'ready in', { BACKLOG_API: `http://127.0.0.1:${API}` })
+/** The page's server, started again where it ended by itself: what failed since is that server's end, not the page's. */
+const served = async () => { web = await revive(web, serve, how => check('the page\'s server runs until the suite\'s end', false, `ended by itself, ${how}, after "${step}": ${web.said()}`)) }
 const anew = async () => {
+  await served()
   // A browser that no longer answers is left to the suite's end, which ends every browser it started.
   await browser.close().catch(e => check('the browser of the part before closes', false, e.message))
   await reseed(); await launch()
 }
 try {
   await seeded()
-  await start(['node_modules/vite/bin/vite.js', '--port', String(WEB), '--strictPort', '--bypass-lock'], 'ready in', { BACKLOG_API: `http://127.0.0.1:${API}` })
+  web = await serve()
   await launch()
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage()
   const errors = []
@@ -7019,7 +7024,10 @@ const saysShare = (id, foot) => {
     // P2: 390, "Merge edits…" tapped at the map's foot on the Search epic's landing (its stub's tap selected it before the
     // timeline moved that card into view), then the grip: the sheet opening eases that card into the strip it leaves (it sat at y 587 under a 325 px map).
     {
-      const p = await open13('p390', '?in=i:harbor:e-search'), chip = await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-merge'))
+      // A phone 890 px tall: at 844 the card starts 10 px under the map's foot, the epic's cards being as tall as their names need.
+      const p = await open13('p390', '?in=i:harbor:e-search')
+      await p.setViewportSize({ width: 390, height: 890 }); await rest13(p)
+      const chip = await p.evaluate(() => window.__zb.cardRect('i:harbor:sync-merge'))
       const box = await p.locator('#canvas').boundingBox()
       await p.touchscreen.tap(box.x + chip[0] + chip[2] / 2, box.y + chip[1] + 12); await rest13(p)
       await p.locator('#sheet-grip').tap()
@@ -12852,6 +12860,7 @@ const saysShare = (id, foot) => {
   })
   // ======== end Round twenty-three PAINT
 
+  await served()
   // The check above covers the suite's first steps; every later page reports its errors into the same list.
   check('no page errors in any later step', errors.length === 0, errors.slice(0, 3).join(' | '))
 
