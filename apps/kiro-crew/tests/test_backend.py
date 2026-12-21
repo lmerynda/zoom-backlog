@@ -503,6 +503,15 @@ class BackendTest(unittest.TestCase):
         time.sleep(1.1)  # until the backend reads the server again
         self.assertEqual(self.backend.signed("GET", f"/api/passes/{mark}"), (200, {"product": second, "at": at[f"b{mark}"]}))
         self.assertEqual(self.backend.signed("GET", f"/api/passes/{other}"), (200, {"product": first, "at": at[f"c{other}"]}))
+        # A change that a person makes is no pass of the agent's, whatever id it carries.
+        manual, only = f"manual{mark}", "-c0123abcf"
+        for product, run in ((first, manual), (first, f"manual{only}")):
+            before = self.backlog.call("GET", f"/api/products/{product}")["plans"]["week"]
+            self.backlog.call("POST", f"/api/products/{product}/changes", {
+                "actor": "user", "runId": run, "reason": "by hand", "ops": [{"op": "plan.set", "before": before, "after": {**plan, "goal": run}}]})
+        time.sleep(1.1)
+        self.assertEqual(self.backend.signed("GET", f"/api/passes/{mark}"), (200, {"product": second, "at": at[f"b{mark}"]}))
+        self.assertEqual(self.backend.signed("GET", f"/api/passes/{only}"), (200, None))
         for bad in ("-c", "x", "-c0123ABCD", "-c0123abcd0"):
             self.assertEqual(self.backend.signed("GET", f"/api/passes/{bad}")[1]["code"], "no_such_route")
 

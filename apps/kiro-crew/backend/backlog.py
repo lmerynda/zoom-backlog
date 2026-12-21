@@ -232,11 +232,11 @@ def all_items(view: View) -> list[dict]:
 
 
 def newest_pass(view: View, mark: str) -> dict | None:
-    """The grooming pass that began last among those whose id ends with a chat's ``mark``: its product, and its first change's time."""
+    """The agent's pass that began last among those whose id ends with a chat's ``mark``: its product, and its first change's time."""
     begun: dict[tuple[str, str], str] = {}
     for product, state in view.states.items():
         for change in state["changes"]:
-            if change["runId"] is not None and change["runId"].endswith(mark):
+            if change["actor"] == "groomer" and (change["runId"] or "").endswith(mark):
                 begun.setdefault((product, change["runId"]), change["at"])
     if not begun:
         return None
